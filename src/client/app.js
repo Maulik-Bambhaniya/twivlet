@@ -1,0 +1,251 @@
+import {games} from '../shared/arcade.js'
+import {boardUI,clearPlay,practice} from './play.js'
+import {config,toast,privateMenu,setProfile,party,social} from './social.js'
+import {rank} from '../shared/rank.js'
+import {setupUI,cue,celebrate} from './preferences.js'
+setupUI()
+const insights=document.querySelector('#insights')
+const openStats=async (page,name)=>{
+  const module=await import('./insights.js')
+  if(!['home','done'].includes(state.phase)||stopPractice)return
+  module.open(page,name,kind=>{if(state.phase==='home')startPractice(false,kind)},state.phase==='home')
+}
+const panel=document.querySelector('#panel')
+let botPending=false
+let stopPractice
+const main=document.querySelector('main')
+const events=new EventSource('/events')
+let state, offset, timer, choice=Number(localStorage.rounds??5)
+async function post(path){
+  try{
+    const res=await fetch('/'+path,{method:'POST'})
+    if(res.ok)return true
+    const msg=await res.text()||'Reconnect to try again.'
+    if(panel.open)panel.querySelector('#error').textContent=msg
+    else toast(msg)
+  }catch{toast('Connection lost. Refresh to reconnect.')}
+  return false
+}
+let reconnectTimer
+events.onerror=()=>{
+  clearTimeout(reconnectTimer)
+  reconnectTimer=setTimeout(()=>document.querySelector('#offline').textContent='Reconnecting…',2000)
+}
+events.addEventListener('config',e=>{Object.assign(config,JSON.parse(e.data));clearTimeout(reconnectTimer)})
+events.addEventListener('ping',e=>post('pong/'+JSON.parse(e.data)))
+events.addEventListener('notice',e=>toast(JSON.parse(e.data)))
+events.addEventListener('reset',()=>location.reload())
+events.addEventListener('online',e=>{
+  config.online=JSON.parse(e.data)
+  const n=document.querySelector('#online')
+  if(n)n.textContent=config.online+' online'
+})
+events.addEventListener('reaction',e=>{
+  const {match,text}=JSON.parse(e.data)
+  if(match===state?.id&&state.phase!=='play')toast(text)
+})
+const dialog=document.querySelector('dialog[aria-labelledby="question"]')
+const exit=document.querySelector('#exit')
+const logo=document.querySelector('#logo')
+logo.onclick=exit.onclick=()=>{
+  if(stopPractice){
+    stopPractice()
+    stopPractice=null
+    render(state)
+    return
+  }
+  if(!state?.exit) {
+    if(state?.phase==='party')return post('leave')
+    if(['done','queue'].includes(state?.phase)) post('home')
+    return
+  }
+  const {id,exit:{cost,started}}=state
+  document.querySelector('#warning').textContent=!started
+    ? 'Play hasn’t started. Leaving now cancels the match for both players without changing RP.'
+    : 'Your rival will win. '+(cost?'You’ll lose '+cost+' RP.':'Your visible RP won’t change.')+(state.phase==='paused'?'':' The timer keeps running.')
+  document.querySelector('#confirm').onclick=()=>{
+    dialog.close()
+    post('exit/'+id+'/'+(started?'rated':'early')+'/'+cost)
+  }
+  dialog.showModal()
+}
+
+const art=`<svg viewBox="0 0 480 420" aria-label="Pip and Tuck">
+<g stroke="#281c40" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="239" cy="345" rx="194" ry="21" fill="#cab6fa" stroke="none"/>
+<path d="M93 297l-10 40h29m60-40 9 40h26m94-40-8 40h28m51-40 13 40h25" fill="none"/>
+<g class="mascot" tabindex="0" role="button" aria-label="Cheer for Pip" transform="rotate(-10 140 230)">
+<rect x="50" y="123" width="183" height="188" rx="55" fill="#a386fa"/>
+<path d="M53 215Q8 239 28 271M229 229l21-18" fill="none"/>
+<path d="M92 151h35" stroke="#d6c5ff" stroke-width="12"/>
+<path d="M143 200v17m44-17v17" stroke-width="15"/>
+<path d="M151 239q14 18 28 0" fill="none"/>
+</g>
+<g class="mascot" tabindex="0" role="button" aria-label="Cheer for Tuck" transform="rotate(9 335 236)">
+<path d="M254 238Q239 200 278 187Q284 143 325 156Q358 121 386 164Q435 165 424 209Q464 245 422 268Q421 319 377 302Q343 340 312 305Q263 318 266 277Q223 265 254 238Z" fill="#ffa961"/>
+<path d="M295 208v17m44-17v17" stroke-width="15"/>
+<path d="M304 245q14 18 28 0M424 234q36-7 31-43" fill="none"/>
+</g>
+<path d="M219 28h55l-23 41h34l-72 77 16-54h-32Z" fill="#ffe275"/>
+<path d="M56 43q2 28 26 29-24 3-26 28-3-26-26-28 23-1 26-29Zm346 19q2 28 26 29-24 3-26 28-3-26-26-28 23-1 26-29Z" fill="white" stroke-width="5"/>
+</g></svg>`
+
+function startPractice(bot=false,kind=''){
+  exit.hidden=false
+  stopPractice=practice(main,()=>exit.click(),bot,config.device,kind)
+}
+function lobby(waiting) {
+  main.innerHTML=`<section class="lobby"><div><small>8 games &nbsp; / &nbsp; 1 vs 1 &nbsp; / &nbsp; <span id="online">${config.online} online</span></small>
+  <h1>${waiting?'Finding a<br>rival…':'Two minds.<br><span>One winner.</span>'}</h1>
+  <p>${waiting?'Ask a rival to press Play with the same round count or Any.':'Race through memory, logic and timing challenges on the same boards.'}</p>
+  ${waiting?'':`<b>Rounds</b><div class="choices">${[3,5,7,10,0].map(n=>`<button data-n="${n}" aria-pressed="${choice===n}">${n||'Any'}</button>`).join('')}</div>`}
+  ${waiting?'<div id="wait"></div>':''}
+  <button class="primary" id="play">${waiting?'Cancel':'Play &nbsp; →'}</button>
+  <div class="modes"><button id="practice">${waiting?'Practice while waiting':'Practice'}</button>${waiting?'<button id="any">Try Any</button><button id="bot" hidden>Local bot · No RP</button>':'<button id="private">Private room</button>'}</div></div>
+  <aside>${art}${waiting?'':`<nav class="scoreNav"><button id="stats">${rank(state.rp).name} · My stats</button><button id="leaders">Leaderboard</button></nav>`}</aside></section>`
+  for(const [i,mascot] of main.querySelectorAll('.mascot').entries()){
+    mascot.onclick=()=>{
+      cue(i?'echo':'start')
+      if(!document.documentElement.classList.contains('reduce'))
+        mascot.animate([{translate:'0 0'},{translate:'0 -24px'},{translate:'0 0'}],{duration:380})
+      toast(i?'Go Tuck!':'Go Pip!')
+    }
+    mascot.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();mascot.onclick()}}
+  }
+  for(const button of main.querySelectorAll('[data-n]')) button.onclick=()=>{
+    choice=Number(button.dataset.n)
+    localStorage.rounds=choice
+    for(const b of main.querySelectorAll('[data-n]')) b.setAttribute('aria-pressed',b===button)
+  }
+  main.querySelector('#practice').onclick=()=>startPractice()
+  if(!waiting){
+    const service=state.service??{}
+    const notice=document.querySelector('#bulletin')
+    const text=[service.announcement,service.warning&&'Moderator · '+service.warning,
+      service.suspended?'Multiplayer suspended. You can appeal in Settings.':
+      service.full?'Server full. Practice and local bots are available.':
+      service.online===false?'Matchmaking paused. Try Practice or a local bot.':''].filter(Boolean).join(' · ')
+    notice.textContent=text
+    notice.hidden=!text
+    main.querySelector('#play').disabled=service.suspended||service.online===false
+    main.querySelector('#private').disabled=service.suspended||service.privateRooms===false
+    document.querySelector('#stats').onclick=()=>openStats('stats')
+    document.querySelector('#leaders').onclick=()=>openStats('leaders')
+    main.querySelector('#private').onclick=()=>privateMenu(post)
+    if(botPending){botPending=false;startPractice(true)}
+  }else{
+    const any=main.querySelector('#any'),bot=main.querySelector('#bot'),wait=main.querySelector('#wait')
+    any.hidden=!state.n
+    any.onclick=()=>post('join/0')
+    bot.onclick=()=>{botPending=true;post('home')}
+    const update=()=>{
+      const seconds=Math.floor((performance.now()+offset-state.since)/1000)
+      wait.textContent=(state.n?state.n+' rounds':'Any length')+' · '+seconds+' s'
+      bot.hidden=seconds<15
+    }
+    update()
+    timer=setInterval(update,500)
+  }
+  const play=main.querySelector('#play')
+  if(play)play.onclick=()=>post(waiting?'home':'join/'+choice)
+}
+function render(s) {
+  const changed=state?.phase!==s.phase||state?.id!==s.id
+  if(changed&&s.phase==='intro')cue('start')
+  if(changed&&s.phase==='done'&&s.winner>=0)cue(s.winner===s.i?'win':'loss')
+  if(changed&&s.phase==='intro')document.querySelector('#settings').close()
+  if(stopPractice){
+    if(s.phase==='home'||s.phase==='queue'){state=s;return}
+    stopPractice()
+    stopPractice=null
+  }
+  clearPlay()
+  if(!['home','done'].includes(s.phase))insights.close()
+  if(s.phase!=='home')panel.close()
+  if(s.phase==='play')document.querySelector('#toast').hidden=true
+  if(dialog.open && (s.id!==state.id || s.exit?.cost!==state.exit.cost ||
+      s.exit?.started!==state.exit.started)) dialog.close()
+  exit.hidden=!s.exit
+  logo.setAttribute('aria-label',s.exit?'Twivlet · Exit match':'Twivlet home')
+  const focus=document.activeElement?.dataset.cell
+  clearInterval(timer)
+  state=s
+  offset=s.now-performance.now()
+  document.querySelector('#offline').textContent=''
+  setProfile(s,post)
+  if(s.phase==='party')return party(s,post)
+  if(['home','queue'].includes(s.phase)) return lobby(s.phase==='queue')
+  const {i,phase,board:b,me:m}=s
+  const done=phase==='done'
+  const title=done?(s.reason==='void'?'Match void':s.winner===-1?'Draw':s.winner===i?'You win!':'You lost'):
+    ({paused:'Waiting for your rival',intro:'Meet your rival',prepare:games[b?.kind]?.[0],reveal:b?.kind==='sequence'?'Watch the order':'Remember the tiles',play:m?.score!=null?'Watching your rival':games[b?.kind]?.[0],recap:'Round complete'})[phase]
+  main.innerHTML=`<section class="match">
+  <div class="scores"><div>You <strong>${s.total[i]}</strong></div>vs<div>${s.names[1-i]} <strong>${s.total[1-i]}</strong></div></div>
+  <small>${s.private?'Private · ':s.rated===false?'Unrated · ':''}${done?'Match results':phase==='paused'?'Paused':s.round>s.length?'Tiebreak '+(s.round-s.length):s.round?'Round '+s.round+' / '+s.length+' · '+b.label:s.length+' rounds'}</small>
+  ${s.warning?'<div class="warning">Play this round to avoid an inactivity loss.</div>':''}
+  <h2 aria-live="polite">${title}</h2><div id="content"></div></section>`
+  const content=main.querySelector('#content')
+  social(s,post)
+  if(done) {
+    if(changed&&s.winner===i)celebrate()
+    const exited=s.exited??(s.reason==='surrender'?1-s.winner:null)
+    const reason=s.reason==='forfeit'?'Disconnect · ':s.reason==='inactive'?'Inactivity · ':''
+    content.innerHTML=`<b>${reason}${s.change>0?'+':''}${s.change} RP</b>
+    <table><tr><th>Round</th><th>You</th><th>Rival</th></tr>${s.history.map((r,k)=>`<tr><td>${k+1} · ${r.game??"Flash Memory"}<br>${r.label}</td><td>${r.scores[i]}</td><td>${r.scores[1-i]}</td></tr>`).join('')}</table>
+    ${s.trialEnded&&!s.prompted?'<p id="trial">Your guest rating is frozen. You can keep playing.'+(config.auth?' Sign in from your profile to continue earning RP.':'')+' <button id="dismiss">Dismiss</button></p>':''}
+    <button class="primary">${s.party?'Back to room':'Play again'}</button>
+    ${s.rematch?'<button id="rematch">'+({waiting:'Cancel request',requested:'Accept rematch',offer:'Rematch'})[s.rematch]+(s.rematches>=1?' · No RP':'')+'</button> ':''}
+    <button id="lobby">Lobby</button>`
+
+    if(exited!==null) {
+      const notice=document.createElement('p')
+      notice.className='exit-notice'
+      notice.setAttribute('role','status')
+      notice.textContent=exited===i?'You exited the match':'Player exited · '+s.names[exited]
+      content.prepend(notice)
+    }
+    if(!s.history.length) content.querySelector('table').remove()
+    const tools=document.createElement('div')
+    tools.className='matchTools'
+    tools.innerHTML='<button>Score details</button><button>Share result</button>'
+    tools.firstChild.onclick=()=>openStats('result',s)
+    tools.lastChild.onclick=()=>openStats('share',s)
+    content.append(tools)
+    if(s.rematch)content.querySelector('#rematch').onclick=()=>post('rematch/'+s.id)
+    if(content.querySelector('#dismiss'))content.querySelector('#dismiss').onclick=()=>post('dismiss')
+    content.querySelector('.primary').onclick=()=>post(s.party?'home':'join/'+choice)
+    content.querySelector('#lobby').onclick=()=>post(s.party?'leave':'home')
+    return
+  }
+  content.innerHTML='<output></output>'
+  const clock=content.querySelector('output')
+  function tick(){
+    const left=Math.max(0,(s.end-performance.now()-offset)/1000)
+    clock.textContent=phase==='intro'?(left>3?'VS':Math.ceil(left)):left.toFixed(1)+' s'
+    clock.classList.toggle('urgent',phase==='play'&&left<3)
+    if(!left&&phase==='reveal') content.querySelector('.grid')?.remove()
+  }
+  tick()
+  timer=setInterval(tick,40)
+  if(!m) return
+  if(phase==='recap') {
+    content.insertAdjacentHTML('beforeend',`<h2>+${m.score} points</h2><p>Rival +${s.history.at(-1).scores[1-i]} points</p>`)
+    return
+  }
+  const duration=phase==='reveal'?b.preview:b.time
+  boardUI(content,b,m,phase,n=>post('pick/'+s.id+'/'+s.round+'/'+n),
+    ()=>duration+performance.now()+offset-s.end,s.rival)
+  if(phase==='play'&&focus!==undefined) content.querySelector('[data-cell="'+focus+'"]')?.focus({preventScroll:true})
+}
+let invite=location.hash.match(/^#room=([a-z0-9]{6})$/i)?.[1]
+let publicName=location.pathname.match(/^\/@([A-Za-z0-9_]{3,16})$/)?.[1]
+events.onmessage=e=>{
+  const s=JSON.parse(e.data)
+  render(s)
+  if(publicName){openStats('stats',publicName);publicName=null}
+  if(invite&&['home','done','party'].includes(s.phase)){
+    if(!s.party&&s.phase!=='party')post('enter/'+invite)
+    invite=null
+    history.replaceState(null,'','/')
+  }
+}

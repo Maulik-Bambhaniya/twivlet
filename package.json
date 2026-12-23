@@ -1,0 +1,30 @@
+{
+  "name": "twivlet",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server/server.js",
+    "admin:setup": "node scripts/enroll.js",
+    "icons": "node scripts/icons.js",
+    "simulate": "node scripts/simulate.js",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "smoke": "node tests/smoke/multiplayer.js",
+    "smoke:practice": "node tests/smoke/practice.js",
+    "smoke:rooms": "node tests/smoke/rooms.js",
+    "smoke:profiles": "node tests/smoke/profiles.js",
+    "smoke:settings": "node tests/smoke/settings.js",
+    "smoke:all": "npm run smoke && npm run smoke:practice && npm run smoke:rooms && npm run smoke:profiles && npm run smoke:settings"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "otpauth": "^9.6.0",
+    "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4"
+  }
+}

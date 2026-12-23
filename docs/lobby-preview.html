@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twivlet lobby concepts</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eae9ef;color:#20202b;font:16px system-ui,sans-serif}
+button,select{font:inherit;color:inherit}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:16px max(16px,calc((100% - 1120px)/2))}
+.controls label{display:grid;gap:4px;font-size:13px;font-weight:650}
+select,.controls button{min-height:40px;border:1px solid #aaa8b4;border-radius:8px;background:white;padding:0 12px}
+.preview{--paper:#f8f5ff;--ink:#211735;--line:#d8cdec;--panel:#fff;--accent:#6241bc;--on:#fff;--stage:#e6d9ff;--one:#ac8be8;--two:#f4a257;--heading:system-ui;max-width:1120px;margin:0 auto 24px;container-type:inline-size;background:var(--paper);color:var(--ink);min-height:650px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.preview[data-device=mobile]{max-width:390px}
+.preview[data-theme=dark]{--paper:#201a2c;--ink:#f8f1ff;--line:#554568;--panel:#2e2440;--accent:#c2a6ff;--on:#241538;--stage:#3e2c56}
+.preview[data-direction=field]{--paper:#f7f4df;--ink:#232b24;--line:#c9cbb1;--panel:#fffdee;--accent:#355d42;--on:#fff;--stage:#dce7b8;--one:#91ab6e;--two:#ea957f;--heading:Georgia,serif}
+.preview[data-direction=field][data-theme=dark]{--paper:#1a241c;--ink:#f0f4dc;--line:#495b46;--panel:#273529;--accent:#cee694;--on:#1e2d1d;--stage:#35482d}
+.preview[data-direction=press]{--paper:#fdf4ee;--ink:#332024;--line:#dfc4bd;--panel:#fffaf6;--accent:#a53242;--on:#fff;--stage:#f8d4c7;--one:#ed8677;--two:#a1abd9;--heading:Impact,system-ui}
+.preview[data-direction=press][data-theme=dark]{--paper:#2b1b20;--ink:#fff0e8;--line:#69474c;--panel:#3a252a;--accent:#ffaba3;--on:#381d20;--stage:#563339}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 5%;border-bottom:1px solid var(--line)}
+footer{border:0;border-top:1px solid var(--line);font-size:.85rem}
+.wordmark{font:900 2rem/.9 var(--heading);letter-spacing:-.06em}
+.profile{display:flex;align-items:center;gap:10px;font-size:.85rem}
+.rank{border:1px solid var(--line);border-radius:30px;padding:5px 10px;font-weight:700}
+.game{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:28px;padding:46px 5%}
+h1{font:900 clamp(2.6rem,7cqw,5.25rem)/.94 var(--heading);letter-spacing:-.055em;margin:0 0 18px}
+p{line-height:1.5}
+fieldset{margin:24px 0 14px;padding:0;border:0}
+legend{margin-bottom:8px;font-weight:650}
+.rounds,.modes{display:flex;gap:7px;flex-wrap:wrap}
+.rounds label{cursor:pointer}
+.rounds input{position:absolute;opacity:0}
+.rounds span,.game button{display:block;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.rounds input:checked + span,.game .play{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:750}
+.rounds input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
+.game button{cursor:pointer}
+.game .play{width:100%;margin-bottom:8px}
+.modes button{flex:1}
+.stage{min-height:290px;display:flex;align-items:center;justify-content:center;gap:8%;background:var(--stage);border:1px solid var(--line);border-radius:18px;overflow:hidden;padding:16px}
+.rival{display:grid;justify-items:center;gap:12px;font-size:.85rem;font-weight:800;min-width:0}
+.face{position:relative;width:clamp(58px,14cqw,150px);aspect-ratio:1;background:var(--one);border:3px solid #2c2237;border-radius:46% 46% 35% 35%;box-shadow:4px 6px #2c2237;transform:rotate(-9deg)}
+.rival:last-child .face{background:var(--two);border-radius:32% 52% 46% 52%;transform:rotate(10deg)}
+.face::before{content:"";position:absolute;left:24%;top:38%;width:11%;height:16%;border-radius:50%;background:#2c2237;box-shadow:clamp(23px,5cqw,47px) 0 #2c2237}
+.face::after{content:"";position:absolute;left:42%;top:61%;width:22%;height:10%;border-bottom:3px solid #2c2237;border-radius:50%}
+[data-direction=field] .face{border-radius:55% 5% 55% 40%}
+[data-direction=field] .rival:last-child .face{border-radius:8% 55% 40% 55%}
+[data-direction=press] .face{border-radius:18% 18% 42% 42%;border-width:4px}
+[data-direction=press] .rival:last-child .face{border-radius:50% 50% 18% 18%}
+.vs{font:900 1.15rem var(--heading)}
+#feedback{min-height:1.5em;margin:12px 0 0;font-size:.85rem}
+@container (max-width:630px){.game{grid-template-columns:1fr;padding:22px 5%;gap:14px}.stage{grid-row:1;min-height:155px}.profile{gap:5px}h1{font-size:2.75rem}}
+@media(max-width:1140px){.preview{margin-inline:auto;width:calc(100% - 24px)}}
+</style>
+</head>
+<body>
+<div class="controls" aria-label="Preview controls">
+<label>Direction<select id="direction"><option value="arcade">Soft Arcade</option><option value="field">Field Notes</option><option value="press">Match Press</option></select></label>
+<label>Viewport<select id="device"><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+<label>Theme<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</div>
+<main class="preview" data-direction="arcade" data-theme="light" data-device="desktop">
+<header><span class="wordmark">twivlet.</span><span class="profile">Guest Maple <span class="rank" id="rank">Spark · 100 RP</span></span></header>
+<div class="game">
+<section aria-labelledby="title">
+<h1 id="title">Two minds.<br>One winner.</h1>
+<p>Go head-to-head on the same short puzzles.</p>
+<fieldset><legend>Rounds</legend><div class="rounds">
+<label><input type="radio" name="rounds" value="3"><span>3</span></label>
+<label><input type="radio" name="rounds" value="5" checked><span>5</span></label>
+<label><input type="radio" name="rounds" value="7"><span>7</span></label>
+<label><input type="radio" name="rounds" value="10"><span>10</span></label>
+<label><input type="radio" name="rounds" value="Any"><span>Any</span></label>
+</div></fieldset>
+<button type="button" class="play">Play</button>
+<div class="modes"><button type="button">Practice</button><button type="button">Private Room</button></div>
+<p id="feedback" role="status"></p>
+</section>
+<div class="stage" aria-label="Twivlet rivals">
+<div class="rival"><span class="face" aria-hidden="true"></span><span id="rival-one">Pip</span></div>
+<span class="vs" aria-label="versus">VS</span>
+<div class="rival"><span class="face" aria-hidden="true"></span><span id="rival-two">Tuck</span></div>
+</div>
+</div>
+<footer><span>Lobby preview</span><span>Sample guest profile</span></footer>
+</main>
+<script>
+const preview = document.querySelector('.preview');
+const concepts = {
+  arcade: { rivals: ['Pip', 'Tuck'], rank: 'Spark' },
+  field: { rivals: ['Clover', 'Bramble'], rank: 'Sprout' },
+  press: { rivals: ['Scout', 'Dash'], rank: 'Contender' }
+};
+for (const setting of ['direction', 'device', 'theme']) {
+  document.getElementById(setting).addEventListener('change', (event) => {
+    preview.dataset[setting] = event.target.value;
+    const { rivals, rank } = concepts[preview.dataset.direction];
+    document.getElementById('rival-one').textContent = rivals[0];
+    document.getElementById('rival-two').textContent = rivals[1];
+    document.getElementById('rank').textContent = rank + ' · 100 RP';
+  });
+}
+document.querySelectorAll('.game button').forEach((button) => {
+  button.addEventListener('click', () => {
+    const rounds = document.querySelector('input[name="rounds"]:checked').value;
+    const mode = button.textContent;
+    document.getElementById('feedback').textContent = mode === 'Play'
+      ? (rounds === 'Any' ? 'Matchmaking · Any round count' : 'Matchmaking · ' + rounds + ' rounds') + ' (preview)'
+      : mode + ' selected (preview)';
+  });
+});
+</script>
+</body>
+</html>
+
