@@ -9,6 +9,12 @@ try{
   browser=await chromium.launch({channel:'chrome'})
   const a=await browser.newPage(), b=await browser.newPage({viewport:{width:375,height:740},hasTouch:true})
   const errors=[]
+  let picks=0
+  a.on('websocket',socket=>socket.on('framesent',({payload})=>{
+    if(String(payload).startsWith('pick/'))picks++
+  }))
+  // Exercise both transports in the same match.
+  await b.addInitScript(()=>{window.WebSocket=undefined})
   for(const page of [a,b]){
     page.on('pageerror',e=>errors.push(e.message))
     await page.goto(url)
@@ -25,8 +31,11 @@ try{
     await a.waitForSelector('.grid button:enabled')
     const pick=(page,n)=>page.locator('[data-cell="'+n+'"]').click()
     const t=Date.now()
+    const tile=await a.locator('[data-cell="'+cells[0]+'"]').elementHandle()
     await pick(a,cells[0])
     await a.waitForSelector('.hit')
+    assert.ok(await tile.evaluate(el=>el.isConnected&&el.classList.contains('hit')))
+    assert.ok(picks>0)
     console.log('First pick through rendered feedback (ms)',Date.now()-t)
     if(!r){
       await a.reload()
@@ -88,6 +97,13 @@ try{
   await b.click('#confirm')
   await a.waitForSelector('text=Player exited')
   await b.waitForSelector('text=You exited')
+  await a.click('text=Give feedback')
+  const message=a.locator('#feedback textarea')
+  assert.match(await message.inputValue(),/^Match .+ · /)
+  await message.fill(await message.inputValue()+'The exit notice was clear.')
+  await a.click('#feedback button')
+  await a.waitForSelector('#feedbackStatus:has-text("Saved")')
+  await a.click('#doneSettings')
   assert.equal(await rp(a),final-cost)
   assert.equal(await a.locator('main h2').textContent(),'Match void')
   for(const repeat of [1,2]){

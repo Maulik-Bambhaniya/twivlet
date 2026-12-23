@@ -14,7 +14,39 @@ const panel=document.querySelector('#panel')
 let botPending=false
 let stopPractice
 const main=document.querySelector('main')
-const events=new EventSource('/events')
+// Use one ordered channel for live moves. Never replay an unconfirmed move
+// after a disconnect. The fallback stream starts with an authoritative view.
+let socket,source,heartbeat
+function fallback(){
+  if(source)return
+  clearTimeout(heartbeat)
+  socket?.close()
+  socket=null
+  source=new EventSource('/events')
+  source.onerror=connectionError
+  for(const type of Object.keys(handlers)){
+    source.addEventListener(type,e=>handlers[type](JSON.parse(e.data)))
+  }
+}
+function startLive(){
+  try{
+    socket=new WebSocket(new URL('/live',location.href).href.replace(/^http/,'ws'))
+  }catch{return fallback()}
+  heartbeat=setTimeout(fallback,2000)
+  socket.onclose=()=>{if(!source){connectionError();fallback()}}
+  socket.onmessage=e=>{
+    if(source)return
+    clearTimeout(heartbeat)
+    heartbeat=setTimeout(fallback,12000)
+    const [type,data]=JSON.parse(e.data)
+    handlers[type]?.(data)
+  }
+}
+function pick(id,round,n){
+  const path='pick/'+id+'/'+round+'/'+n
+  if(socket?.readyState===1)socket.send(path)
+  else post(path)
+}
 let state, offset, timer, choice=Number(localStorage.rounds??5)
 async function post(path){
   try{
@@ -27,23 +59,31 @@ async function post(path){
   return false
 }
 let reconnectTimer
-events.onerror=()=>{
+function connectionError(){
   clearTimeout(reconnectTimer)
   reconnectTimer=setTimeout(()=>document.querySelector('#offline').textContent='Reconnecting…',2000)
 }
-events.addEventListener('config',e=>{Object.assign(config,JSON.parse(e.data));clearTimeout(reconnectTimer)})
-events.addEventListener('ping',e=>post('pong/'+JSON.parse(e.data)))
-events.addEventListener('notice',e=>toast(JSON.parse(e.data)))
-events.addEventListener('reset',()=>location.reload())
-events.addEventListener('online',e=>{
-  config.online=JSON.parse(e.data)
-  const n=document.querySelector('#online')
-  if(n)n.textContent=config.online+' online'
-})
-events.addEventListener('reaction',e=>{
-  const {match,text}=JSON.parse(e.data)
-  if(match===state?.id&&state.phase!=='play')toast(text)
-})
+const handlers={
+  config(data){Object.assign(config,data);clearTimeout(reconnectTimer)},
+  ping:nonce=>post('pong/'+nonce),
+  notice:toast,
+  reset:()=>location.reload(),
+  online(count){
+    config.online=count
+    const n=document.querySelector('#online')
+    if(n)n.textContent=count+' online'
+  },
+  reaction({match,text}){
+    if(match===state?.id&&state.phase!=='play')toast(text)
+  },
+  move(data){
+    if(state?.phase!=='play'||state.id!==data.id||state.round!==data.round)return
+    const next={...state,...data}
+    if(!state.rival&&next.rival)return render(next,true)
+    state=next
+    drawBoard(next)
+  }
+}
 const dialog=document.querySelector('dialog[aria-labelledby="question"]')
 const exit=document.querySelector('#exit')
 const logo=document.querySelector('#logo')
@@ -149,7 +189,7 @@ function lobby(waiting) {
   const play=main.querySelector('#play')
   if(play)play.onclick=()=>post(waiting?'home':'join/'+choice)
 }
-function render(s) {
+function render(s,keepClock=false) {
   const changed=state?.phase!==s.phase||state?.id!==s.id
   if(changed&&s.phase==='intro')cue('start')
   if(changed&&s.phase==='done'&&s.winner>=0)cue(s.winner===s.i?'win':'loss')
@@ -170,7 +210,7 @@ function render(s) {
   const focus=document.activeElement?.dataset.cell
   clearInterval(timer)
   state=s
-  offset=s.now-performance.now()
+  if(!keepClock)offset=s.now-performance.now()
   document.querySelector('#offline').textContent=''
   setProfile(s,post)
   if(s.phase==='party')return party(s,post)
@@ -210,6 +250,25 @@ function render(s) {
     tools.innerHTML='<button>Score details</button><button>Share result</button>'
     tools.firstChild.onclick=()=>openStats('result',s)
     tools.lastChild.onclick=()=>openStats('share',s)
+    const feedback=document.createElement('button')
+    feedback.textContent='Give feedback'
+    feedback.onclick=()=>{
+      document.querySelector('#options').click()
+      const form=document.querySelector('#feedback')
+      form.closest('details').open=true
+      const message=form.querySelector('textarea')
+      if(!message.value||message.value===message.dataset.prefix){
+        document.querySelector('#category').value='feedback'
+        message.dataset.prefix='Match '+s.id+' · '
+        message.value=message.dataset.prefix
+        document.querySelector('#feedbackStatus').textContent='How did it feel? Mention lag, controls or anything that felt unfair.'
+      }else{
+        document.querySelector('#feedbackStatus').textContent='You have an unsent draft. Check the match ID before sending.'
+      }
+      message.focus()
+      message.scrollIntoView({block:'center'})
+    }
+    tools.append(feedback)
     content.append(tools)
     if(s.rematch)content.querySelector('#rematch').onclick=()=>post('rematch/'+s.id)
     if(content.querySelector('#dismiss'))content.querySelector('#dismiss').onclick=()=>post('dismiss')
@@ -221,7 +280,8 @@ function render(s) {
   const clock=content.querySelector('output')
   function tick(){
     const left=Math.max(0,(s.end-performance.now()-offset)/1000)
-    clock.textContent=phase==='intro'?(left>3?'VS':Math.ceil(left)):left.toFixed(1)+' s'
+    const label=phase==='intro'?(left>3?'VS':String(Math.ceil(left))):left.toFixed(1)+' s'
+    if(clock.textContent!==label)clock.textContent=label
     clock.classList.toggle('urgent',phase==='play'&&left<3)
     if(!left&&phase==='reveal') content.querySelector('.grid')?.remove()
   }
@@ -232,15 +292,17 @@ function render(s) {
     content.insertAdjacentHTML('beforeend',`<h2>+${m.score} points</h2><p>Rival +${s.history.at(-1).scores[1-i]} points</p>`)
     return
   }
-  const duration=phase==='reveal'?b.preview:b.time
-  boardUI(content,b,m,phase,n=>post('pick/'+s.id+'/'+s.round+'/'+n),
-    ()=>duration+performance.now()+offset-s.end,s.rival)
+  drawBoard(s)
   if(phase==='play'&&focus!==undefined) content.querySelector('[data-cell="'+focus+'"]')?.focus({preventScroll:true})
+}
+function drawBoard(s){
+  const duration=s.phase==='reveal'?s.board.preview:s.board.time
+  boardUI(main.querySelector('#content'),s.board,s.me,s.phase,n=>pick(s.id,s.round,n),
+    ()=>duration+performance.now()+offset-s.end,s.rival)
 }
 let invite=location.hash.match(/^#room=([a-z0-9]{6})$/i)?.[1]
 let publicName=location.pathname.match(/^\/@([A-Za-z0-9_]{3,16})$/)?.[1]
-events.onmessage=e=>{
-  const s=JSON.parse(e.data)
+handlers.message=s=>{
   render(s)
   if(publicName){openStats('stats',publicName);publicName=null}
   if(invite&&['home','done','party'].includes(s.phase)){
@@ -249,3 +311,4 @@ events.onmessage=e=>{
     history.replaceState(null,'','/')
   }
 }
+startLive()

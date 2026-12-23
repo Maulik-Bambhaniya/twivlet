@@ -27,6 +27,8 @@ npm start -- 192.168.1.10
 
 Open the second printed URL on the phone using `http://`. Other devices on the same subnet can also join. Admin access stays on the computer’s loopback address.
 
+For a [friends playtest](docs/phase-6.md), use `npm run beta -- 192.168.1.10` with your computer's private IP. This starts a guest-only server on port 4174 with separate progress. Restart the server after editing browser assets.
+
 ## Repository layout
 
 ```text
@@ -38,6 +40,7 @@ src/
 public/          App manifest, icons and service worker
 scripts/         Operator enrollment, icon generation and rating simulations
 tests/
+  load/          Disposable multiplayer benchmark and server measurements
   unit/          Game rules, accounts, records and permissions
   smoke/         End-to-end browser tests and temporary server setup
 docs/            Gameplay, operations, design notes and roadmap
@@ -50,6 +53,10 @@ The server creates `data/twivlet.sqlite` on first use. Git ignores local data, e
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Run unit tests with Node’s built-in test runner |
+| `npm run test:load` | Run 50 simultaneous WebSocket matches and verify recovery and storage |
+| `npm run test:load -- --http` | Repeat the same workload using HTTP and server-sent events |
+| `npm run test:latency` | Hold a tap, verify immediate feedback, then drop the socket mid-round |
+| `npm run test:mobile` | Measure cold and repeat lobby loads in Chrome |
 | `npm run smoke:all` | Run all five browser suites with locally installed Chrome |
 | `npm run smoke` | Test multiplayer, scoring, reconnects and rematches |
 | `npm run smoke:practice` | Exercise all eight games on a phone-sized screen |
@@ -63,6 +70,7 @@ Browser tests start temporary loopback servers with isolated databases. You can 
 
 ## Documentation
 
+- [Phase 6 playtest and release checks](docs/phase-6.md)
 - [Gameplay, controls and private rooms](docs/gameplay.md)
 - [Local administration, database and optional Supabase sign-in](docs/operations.md)
 - [Rating rules and simulation notes](docs/rating.md)

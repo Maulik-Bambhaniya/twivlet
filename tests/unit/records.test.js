@@ -5,6 +5,7 @@ import {accountTables} from '../../src/server/accounts.js'
 import {statistics,monday,repeats} from '../../src/server/records.js'
 import {Match,rating} from '../../src/server/game.js'
 import {rank} from '../../src/shared/rank.js'
+import {opsSchema} from '../../src/server/operations.js'
 
 const day=86400000
 const now=Date.UTC(2026,11,22,9)
@@ -33,6 +34,22 @@ function setup(){
   }
   return {db,stats,add,play}
 }
+test('a failed device write rolls back the whole match',()=>{
+  const {db,stats,add}=setup()
+  opsSchema(db)
+  const players=['Ari','Pip'].map(name=>({id:add(name),name,rp:100,skill:100,used:0}))
+  const match=new Match(players,3,now,'flash')
+  match.devices=['desktop','mobile']
+  match.finish(0,'complete')
+  db.exec("CREATE TRIGGER fail BEFORE INSERT ON devices WHEN new.seat=1 BEGIN SELECT RAISE(ABORT,'device error'); END")
+  assert.throws(()=>stats.save(match,now),/device error/)
+  for(const table of ['devices','puzzles','results','entries','latest'])
+    assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,0)
+  db.exec('DROP TRIGGER fail')
+  stats.save(match,now)
+  assert.equal(db.prepare('SELECT count(*) n FROM devices').get().n,2)
+  db.close()
+})
 test('only new eligible matches contribute to records, idempotently',()=>{
   const {db,stats,play,add}=setup()
   const a=add('Ari',false),b=add('Pip',false)

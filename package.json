@@ -7,10 +7,15 @@
   },
   "scripts": {
     "start": "node src/server/server.js",
+    "beta": "node --import ./scripts/beta.js src/server/server.js",
+    "beta:admin": "node --import ./scripts/beta.js scripts/enroll.js",
     "admin:setup": "node scripts/enroll.js",
     "icons": "node scripts/icons.js",
     "simulate": "node scripts/simulate.js",
     "test": "node --test \"tests/unit/*.test.js\"",
+    "test:load": "node tests/load/burst.js",
+    "test:mobile": "node tests/smoke/performance.js",
+    "test:latency": "node tests/smoke/latency.js",
     "smoke": "node tests/smoke/multiplayer.js",
     "smoke:practice": "node tests/smoke/practice.js",
     "smoke:rooms": "node tests/smoke/rooms.js",
@@ -25,6 +30,7 @@
     "@supabase/supabase-js": "^2.121.0",
     "otpauth": "^9.6.0",
     "pngjs": "^7.0.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
   }
 }

@@ -124,6 +124,10 @@ export function setupUI(){
     const form=e.target
     const content=form.querySelector('textarea')
     const status=get('feedbackStatus')
+    if(content.value.trim()===content.dataset.prefix?.trim()){
+      status.textContent='Add a note about the match before sending.'
+      return
+    }
     try{
       const res=await fetch('/feedback/'+get('category').value,{method:'POST',body:content.value})
       status.textContent=await res.text()

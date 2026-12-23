@@ -61,6 +61,11 @@ export function saveResult(db,room,now=Date.now()){
       db.prepare('INSERT OR REPLACE INTO latest VALUES (?,?,?)').run(p.id,room.id,i)
       record(db,p.id,p.rp,!!p.registered,views[i],now)
     }
+    if(inserted.changes&&room.devices){
+      db.prepare('INSERT INTO puzzles VALUES (?,?)').run(room.id,JSON.stringify(room.puzzles))
+      const device=db.prepare('INSERT INTO devices VALUES (?,?,?)')
+      room.devices.forEach((kind,i)=>device.run(room.id,i,kind))
+    }
     db.exec('COMMIT')
     return !!inserted.changes
   }catch(e){db.exec('ROLLBACK');throw e}

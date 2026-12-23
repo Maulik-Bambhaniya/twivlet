@@ -2,6 +2,10 @@ import {randomUUID} from 'node:crypto'
 import {createClient} from '@supabase/supabase-js'
 
 const pending=new Map()
+// Cookies share a host across ports. Keep beta guest identities independent.
+const cookieName=process.env.TWIVLET_BETA==='1'?'twivlet_beta':'twivlet'
+const sessionPattern=new RegExp('(?:^|; *)'+cookieName+'=([a-f0-9-]+)')
+export const sessionToken=headers=>headers.cookie?.match(sessionPattern)?.[1]
 const ttl=15*60*1000
 const site=process.env.SUPABASE_URL
 const key=process.env.SUPABASE_PUBLISHABLE_KEY
@@ -13,12 +17,16 @@ export function accountTables(db){
     CREATE TABLE IF NOT EXISTS preferences(player TEXT PRIMARY KEY,avatar INTEGER,muted INTEGER DEFAULT 0,prompted INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS blocks(player TEXT,other TEXT,PRIMARY KEY(player,other));
     CREATE TABLE IF NOT EXISTS reports(player TEXT,other TEXT,match TEXT,created INTEGER,PRIMARY KEY(player,match));
-    CREATE TABLE IF NOT EXISTS quits(player TEXT,created INTEGER)`)
+    CREATE TABLE IF NOT EXISTS quits(player TEXT,created INTEGER);
+    CREATE INDEX IF NOT EXISTS quits_recent ON quits(player,created)`)
 }
+const lookups=new WeakMap()
 export function identity(db,token){
   if(!token)return
-  return db.prepare('SELECT player FROM sessions WHERE token=? AND expires>?').get(token,Date.now())?.player??
-    db.prepare('SELECT id FROM guests WHERE id=? AND NOT EXISTS(SELECT 1 FROM accounts WHERE player=guests.id)').get(token)?.id
+  if(!lookups.has(db))lookups.set(db,db.prepare(`SELECT player FROM sessions WHERE token=? AND expires>?
+    UNION ALL SELECT id FROM guests WHERE id=? AND NOT EXISTS(SELECT 1 FROM accounts WHERE player=guests.id)
+    LIMIT 1`))
+  return lookups.get(db).get(token,Date.now(),token)?.player
 }
 export function register(db,subject,id,link=false){
   const existing=db.prepare('SELECT player FROM accounts WHERE subject=? UNION SELECT player FROM linked WHERE subject=?').get(subject,subject)
@@ -38,7 +46,7 @@ export function register(db,subject,id,link=false){
   return token
 }
 export function cookie(token){
-  return 'twivlet='+token+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(token?31536000:0)
+  return cookieName+'='+token+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(token?31536000:0)
 }
 export function authAllowed(req){
   return configured&&req.socket.localAddress==='127.0.0.1'

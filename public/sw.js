@@ -1,4 +1,4 @@
-const cacheName='twivlet-shell-5.3'
+const cacheName='twivlet-shell-6.1'
 const assets=['/offline.html','/offline.js','/style.css','/theme.css','/play.js','/preferences.js','/shared/arcade.js','/icon-192.png','/icon-512.png','/manifest.webmanifest']
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets))))
 self.addEventListener('message',event=>{if(event.data==='activate')event.waitUntil(self.skipWaiting())})

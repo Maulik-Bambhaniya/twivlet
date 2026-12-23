@@ -26,10 +26,29 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   const m=rival||own
   const w=b.width
   const active=!rival&&phase==='play'
-  const act=n=>{cue(b.kind);pick(n)}
+  const act=n=>{
+    // Immediate neutral feedback only. Hits, misses and points come from the server.
+    const target=locked?content.querySelector('.lock.primary'):grid.children[n]
+    if(target&&!document.documentElement.classList.contains('reduce')){
+      target.animate([{outline:'3px solid #9371ff',outlineOffset:'-3px'},
+        {outline:'3px solid transparent',outlineOffset:'-3px'}],{duration:180})
+    }
+    pick(n)
+    cue(b.kind)
+  }
   const moving=m.pos!=null
+  // The same container lasts for one board and one seat. Reuse its controls
+  // across move events so a response cannot remove a tile under a finger.
+  const nodes=content.boardNodes??=[]
+  let cursor=0
   const add=(tag,cls,txt)=>{
+    const old=nodes[cursor++]
+    if(old){
+      if(txt&&old.textContent!==txt)old.textContent=txt
+      return old
+    }
     const node=document.createElement(tag)
+    nodes.push(node)
     node.className=cls
     node.textContent=txt
     content.append(node)
@@ -44,6 +63,7 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   add('div','stats',message+describe(b,m))
   if(!rival&&b.kind==='signal'){
     const targets=add('div','codes','')
+    targets.replaceChildren()
     for(const code of b.find){
       const item=document.createElement(m.hits.includes(b.codes.indexOf(code))?'s':'b')
       item.textContent=code
@@ -54,22 +74,24 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   let hand,bar
   if(locked&&!rival){
     const track=add('div','track','')
-    track.innerHTML='<div style="left:'+(b.centers[m.progress]-b.band/2)+'%;width:'+b.band+'%"></div><i></i>'
+    if(!track.firstChild)track.innerHTML='<div></div><i></i>'
+    track.firstChild.style.left=(b.centers[m.progress]-b.band/2)+'%'
+    track.firstChild.style.width=b.band+'%'
     hand=track.lastChild
     const button=add('button','primary lock','Lock')
     button.onclick=()=>act(0)
   }
   if(b.kind==='fault'){
     bar=add('div','wave','')
-    bar.innerHTML='<i></i>'
+    if(!bar.firstChild)bar.innerHTML='<i></i>'
   }
   const grid=add('div','grid '+b.kind+(rival?' rival':''),'')
   grid.style.setProperty('--w',w)
   if(rival) grid.setAttribute('aria-label','Live rival board')
   for(const n of range(locked?b.count:w*w)){
     if(locked&&!rival) break
-    const tile=document.createElement(rival?'div':'button')
-    tile.dataset.cell=n
+    const tile=grid.children[n]??document.createElement(rival?'div':'button')
+    if(!tile.parentNode)tile.dataset.cell=n
     const hit=m.hits.includes(n),miss=m.misses.includes(n)
     let text='',cls='',label=''
     if(rival){
@@ -88,7 +110,7 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
       cls=(m.powered.includes(n)?'power ':'')+(b.fixed.includes(n)?'fixed':'')
       const symbol=n===0?'ϟ':b.outputs.includes(n)?'○':''
       label=(symbol==='ϟ'?'source ':symbol?'output ':'')+['up','right','down','left'].filter((_,i)=>v&(1<<i)).join(' ')
-      tile.innerHTML=wire(v,symbol)
+      if(tile.mask!==v){tile.innerHTML=wire(v,symbol);tile.mask=v}
     }else if(b.kind==='sequence'){
       cls=b.targets?.includes(n)?'lit':m.last===n?(m.good?'hit':'miss'):''
       text=String(n+1)
@@ -99,14 +121,15 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
       cls=b.targets?.includes(n)?'lit':hit?'hit':miss?'miss':''
       text=hit?'✓':miss?'×':''
     }
-    if(text) tile.textContent=text
-    tile.className=cls
-    tile.setAttribute('aria-label','Row '+(1+Math.floor(n/w))+' column '+(1+n%w)+' '+label+' '+text+' '+cls)
-    if(!rival){
+    if((rival||b.kind!=='circuit')&&tile.textContent!==text)tile.textContent=text
+    if(tile.className!==cls)tile.className=cls
+    const description='Row '+(1+Math.floor(n/w))+' column '+(1+n%w)+' '+label+' '+text+' '+cls
+    if(tile.getAttribute('aria-label')!==description)tile.setAttribute('aria-label',description)
+    if(!rival&&!tile.parentNode){
       tile.disabled=!active
       tile.onclick=()=>act(n)
     }
-    grid.append(tile)
+    if(!tile.parentNode)grid.append(tile)
   }
   if(locked) grid.style.setProperty('--w',b.count)
   if(active) document.onkeydown=e=>{
@@ -128,19 +151,20 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   }
   if(moving&&active){
     const pad=add('div','pad','')
+    let index=0
     for(const [d,symbol] of [[-w,'↑'],[-1,'←'],[w,'↓'],[1,'→']]){
-      const button=document.createElement('button')
+      const button=pad.children[index++]??document.createElement('button')
       button.textContent=symbol
       button.disabled=!neighbors(w,m.pos).includes(m.pos+d)
       button.onclick=()=>act(m.pos+d)
       button.setAttribute('aria-label',({'↑':'Up','↓':'Down','←':'Left','→':'Right'})[symbol])
-      pad.append(button)
+      if(!button.parentNode)pad.append(button)
     }
   }
   function animate(){
     const t=elapsed()
-    if(hand) hand.style.left=needle(b,t)+'%'
-    if(bar) bar.firstChild.style.width=Math.max(0,Math.min(100,100*(b.impact-t)/b.warning))+'%'
+    if(hand) hand.style.transform='translateX('+needle(b,t)+'%)'
+    if(bar) bar.firstChild.style.transform='scaleX('+Math.max(0,Math.min(1,(b.impact-t)/b.warning))+')'
     if(b.interval&&phase==='reveal'&&t>=(b.step+.78)*b.interval) grid.querySelector('.lit')?.classList.remove('lit')
     if(t<(phase==='reveal'?b.preview:b.time)) animation=requestAnimationFrame(animate)
   }

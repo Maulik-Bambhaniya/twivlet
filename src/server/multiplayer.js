@@ -8,7 +8,8 @@ export function multiplayer(db,guest,lastResult,save,ops){
   const latency=new Map(),pings=new Map(),reactions=new Map(),lastOpp=new Map()
   const busy=id=>rooms.has(id)||queue.has(id)||parties.seats.has(id)
   const counts=()=>({matches:rooms.size/2,online:streams.size,waiting:queue.size,rooms:parties.codes.size})
-  const suspended=id=>!!db.prepare('SELECT suspended FROM player_info WHERE player=?').get(id)?.suspended
+  const suspension=db.prepare('SELECT suspended FROM player_info WHERE player=?')
+  const suspended=id=>!!suspension.get(id)?.suspended
   const full=()=>rooms.size/2>=ops.rules().capacity
   function notices(id){
     const rules=ops.rules()
@@ -22,7 +23,8 @@ export function multiplayer(db,guest,lastResult,save,ops){
       if(!rooms.has(id)&&(!player||player===id))send(id)
     }
   }
-  const blocked=(a,b)=>!!db.prepare('SELECT 1 FROM blocks WHERE (player=? AND other=?) OR (player=? AND other=?)').get(a,b,b,a)
+  const blocks=db.prepare('SELECT 1 FROM blocks WHERE (player=? AND other=?) OR (player=? AND other=?)')
+  const blocked=(a,b)=>!!blocks.get(a,b,b,a)
   const recent=(a,b)=>lastOpp.get(a)===b&&lastOpp.get(b)===a
   const forget=id=>{
     const room=finished.get(id)
@@ -31,7 +33,22 @@ export function multiplayer(db,guest,lastResult,save,ops){
     if(room)for(const p of room.players)if(finished.get(p.id)===room)send(p.id)
   }
   function event(id,type,value){
-    for(const res of streams.get(id)??[]) res.write('event: '+type+'\ndata: '+JSON.stringify(value)+'\n\n')
+    for(const res of streams.get(id)??[])res.deliver(type,value)
+  }
+  // Between phase changes only the player's moves and spectator view change.
+  // Use view() so spectators never get hidden answers or the rival's private state.
+  function move(room,i){
+    const id=room.players[i].id
+    let delta
+    for(const stream of streams.get(id)??[]){
+      if(!stream.compact)return send(id)
+      if(!delta){
+        const {me,rival,board}=room.view(i)
+        delta={id:room.id,round:room.round,me,rival}
+        if(board.kind==='fault')delta.board=board
+      }
+    }
+    if(delta)event(id,'move',delta)
   }
   function send(id){
     if(!streams.has(id))return
@@ -60,8 +77,6 @@ export function multiplayer(db,guest,lastResult,save,ops){
   function publish(room){
     if(room.result){
       save(room)
-      db.prepare('INSERT OR IGNORE INTO puzzles VALUES (?,?)').run(room.id,JSON.stringify(room.puzzles))
-      room.devices.forEach((kind,i)=>db.prepare('INSERT OR IGNORE INTO devices VALUES (?,?,?)').run(room.id,i,kind))
       const party=parties.seats.get(room.players[0].id)
       if(party){
         if(room.result.winner>=0)party.wins[room.result.winner]++
@@ -193,8 +208,8 @@ export function multiplayer(db,guest,lastResult,save,ops){
         const accepted=room.pick(i,+r,+c,now)
         if(changed||accepted&&room.phase!=='play')publish(room)
         else if(accepted){
-          send(id)
-          if(room.moves[1-i].score!==null)send(room.players[1-i].id)
+          move(room,i)
+          if(room.moves[1-i].score!==null)move(room,1-i)
         }
       }else if(changed)publish(room)
       return
@@ -302,7 +317,7 @@ export function multiplayer(db,guest,lastResult,save,ops){
     for(const id of streams.keys())event(id,'online',streams.size)
   },5000)
   function invalidate(id,token){
-    for(const res of streams.get(id)??[])if(!token||res.session===token){res.write('event: reset\ndata: 1\n\n');res.end()}
+    for(const res of streams.get(id)??[])if(!token||res.session===token){res.deliver('reset',1);res.end()}
   }
   return {handle,connect,streams,busy,parties,invalidate,counts,notify}
 }

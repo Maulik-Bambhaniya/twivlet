@@ -92,10 +92,11 @@ p{font-size:16px;margin:8px 0 16px}.scores{margin-bottom:15px}
 .circuit .power{background:#aff1d8;color:#126651}
 .circuit .fixed:after{content:"";position:absolute;right:5%;top:5%;background:#34264f;width:12%;height:12%;border-radius:50%}
 .wave,.track{position:relative;overflow:hidden;background:#ded2f3;height:8px;margin:10px auto;border-radius:8px;width:min(100%,42dvh,410px)}
-.wave i{height:100%;display:block;background:#de4e38}
+.wave i{height:100%;display:block;background:#de4e38;transform-origin:left}
 .track{height:76px;width:95%;margin:40px auto;border-radius:20px}
 .track div,.track i{position:absolute;top:0;height:100%;background:#4cd9a4}
-.track i{width:5px;background:#271b40;transform:translateX(-50%)}
+.track i{left:0;width:100%;background:transparent;will-change:transform}
+.track i::before{content:"";position:absolute;left:-2.5px;width:5px;height:100%;background:#271b40}
 @media(prefers-reduced-motion:no-preference){.sequence .lit,.sequence .hit,.sequence .miss{animation:flash .24s ease-out}}
 @keyframes flash{from{transform:scale(.85)}}
 @media(max-height:760px){

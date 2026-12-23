@@ -2,12 +2,14 @@ import {statistics} from './records.js'
 import {operations} from './operations.js'
 import QRCode from 'qrcode'
 import {multiplayer} from './multiplayer.js'
-import {accountTables,auth,authAllowed,cookie,identity} from './accounts.js'
+import {accountTables,auth,authAllowed,cookie,identity,sessionToken} from './accounts.js'
 import { createServer } from 'node:http'
 import { BlockList } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { readFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import {gzipSync} from 'node:zlib'
+import {WebSocketServer} from 'ws'
+import { createHash,randomUUID } from 'node:crypto'
 import {openDatabase} from './database.js'
 
 
@@ -16,12 +18,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS guests(id TEXT PRIMARY KEY,name TEXT,rp INTE
 CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,summary TEXT);
 CREATE TABLE IF NOT EXISTS latest(guest TEXT PRIMARY KEY,match TEXT,seat INTEGER)`)
 accountTables(db)
-function guest(id){
-  return db.prepare(`SELECT g.*,a.player IS NOT NULL AS registered,a.renamed,p.avatar,p.muted,p.prompted
-    FROM guests g LEFT JOIN accounts a ON a.player=g.id LEFT JOIN preferences p ON p.player=g.id WHERE g.id=?`).get(id)
-}
+const playerQuery=db.prepare(`SELECT g.*,a.player IS NOT NULL AS registered,a.renamed,p.avatar,p.muted,p.prompted
+  FROM guests g LEFT JOIN accounts a ON a.player=g.id LEFT JOIN preferences p ON p.player=g.id WHERE g.id=?`)
+const guest=id=>playerQuery.get(id)
+const latestQuery=db.prepare('SELECT summary,seat FROM latest JOIN results ON latest.match=results.id WHERE guest=?')
 function lastResult(id) {
-  const row=db.prepare('SELECT summary,seat FROM latest JOIN results ON latest.match=results.id WHERE guest=?').get(id)
+  const row=latestQuery.get(id)
   return row && JSON.parse(row.summary)[row.seat]
 }
 
@@ -49,6 +51,33 @@ for(const name of ['arcade','rank']){
   // Previous app versions may still request the old module URLs.
   files['/'+name+'.js']=files['/shared/'+name+'.js']
 }
+const assets=new Map(Object.entries(files).map(([path,[file,type]])=>{
+  const body=readFileSync(new URL(file,import.meta.url))
+  const etag='W/"'+createHash('sha256').update(body).digest('base64url')+'"'
+  return [path,{body,type,etag,gzip:type==='image/png'?null:gzipSync(body)}]
+}))
+function asset(url,req,res){
+  const {body,type,gzip,etag}=assets.get(url)
+  if(url!=='/'){
+    res.setHeader('Cache-Control','public, no-cache')
+    res.setHeader('ETag',etag)
+    res.setHeader('Vary','Accept-Encoding')
+    if(req.headers['if-none-match']===etag)return res.writeHead(304).end()
+  }
+  const compress=gzip && /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers['accept-encoding']||'')
+  const bytes=compress?gzip:body
+  if(compress)res.setHeader('Content-Encoding','gzip')
+  res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length,'Vary':'Accept-Encoding'}).end(bytes)
+}
+const preference=db.prepare('INSERT OR IGNORE INTO preferences(player,avatar) VALUES (?,?)')
+const deviceQuery=db.prepare('SELECT device FROM player_info WHERE player=?')
+function subscribe(req,stream,id,token){
+  preference.run(id,parseInt(id.slice(0,4),16)%6)
+  const {device}=deviceQuery.get(id)
+  const base='http://'+(lan??req.socket.localAddress)+':'+req.socket.localPort
+  stream.deliver('config',{device,base,auth:authAllowed(req),online:streams.size+Number(!streams.has(id))})
+  connect(id,stream,token,/Android|iPhone|iPad|Mobile/i.test(req.headers['user-agent']??'')?'Mobile':'Desktop')
+}
 async function handle(req,res) {
   const url=/^\/@[a-zA-Z0-9_]{3,16}$/.test(req.url)?'/':req.url
   res.setHeader('Cache-Control','no-store')
@@ -56,17 +85,15 @@ async function handle(req,res) {
   if(req.headers.host!==req.socket.localAddress+':'+req.socket.localPort)
     return res.writeHead(403).end()
   if(url.startsWith('/admin'))return ops.route(req,res)
-  const token=req.headers.cookie?.match(/(?:^|; *)twivlet=([a-f0-9-]+)/)?.[1]
+  if(url!=='/'&&Object.hasOwn(files,url))return asset(url,req,res)
+  const token=sessionToken(req.headers)
   let id=identity(db,token)
   if(url==='/'&&!id){
     id=randomUUID()
     db.prepare('INSERT INTO guests VALUES (?,?,100,100,0)').run(id,'Guest '+randomUUID().slice(0,5).toUpperCase())
     res.setHeader('Set-Cookie',cookie(id))
   }
-  if(Object.hasOwn(files,url)) {
-    const [path,type]=files[url]
-    return res.writeHead(200,{'Content-Type':type+'; charset=utf-8'}).end(readFileSync(new URL(path,import.meta.url)))
-  }
+  if(url==='/')return asset(url,req,res)
   if(!id)return res.writeHead(401).end()
   if(req.method==='GET'&&url.startsWith('/data/')){
     const endpoint=new URL(url,'http://'+req.headers.host)
@@ -87,11 +114,9 @@ async function handle(req,res) {
     return res.writeHead(200,{'Content-Type':'image/svg+xml'}).end(svg)
   }
   if(url==='/events') {
-    db.prepare('INSERT OR IGNORE INTO preferences(player,avatar) VALUES (?,?)').run(id,parseInt(id.slice(0,4),16)%6)
-    res.writeHead(200,{'Content-Type':'text/event-stream'})
-    const {device}=db.prepare('SELECT device FROM player_info WHERE player=?').get(id)
-    res.write('event: config\ndata: '+JSON.stringify({device,base,auth:authAllowed(req),online:streams.size+Number(!streams.has(id))})+'\n\n')
-    return connect(id,res,token,/Android|iPhone|iPad|Mobile/i.test(req.headers['user-agent']??'')?'Mobile':'Desktop')
+    res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
+    res.deliver=(type,value)=>res.write('event: '+type+'\ndata: '+JSON.stringify(value)+'\n\n')
+    return subscribe(req,res,id,token)
   }
   if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||!streams.has(id))
     return res.writeHead(403).end()
@@ -130,12 +155,48 @@ if(lan) {
     throw Error('Choose a private IPv4 address assigned to this PC')
   subnet.addSubnet(lan,Number(adapter.cidr.split('/')[1]))
 }
-const server=createServer(handle)
+const sockets=new WebSocketServer({noServer:true,maxPayload:128,perMessageDeflate:false})
+setInterval(()=>{
+  for(const ws of sockets.clients){
+    if(ws.awaitingPong)ws.terminate()
+    else if(ws.readyState===ws.OPEN){
+      ws.awaitingPong=true
+      ws.ping()
+    }
+  }
+},5000).unref()
+function listener(local){
+  const allowed=socket=>local||subnet.check(socket.remoteAddress)
+  const http=createServer((req,res)=>allowed(req.socket)?handle(req,res):res.writeHead(403).end())
+  http.on('upgrade',(req,socket,head)=>{
+    const host=socket.localAddress+':'+socket.localPort
+    if(!allowed(socket)||req.url!=='/live'||req.headers.host!==host||
+      req.headers.origin!=='http://'+host)return socket.destroy()
+    const token=sessionToken(req.headers),id=identity(db,token)
+    if(!id)return socket.destroy()
+    sockets.handleUpgrade(req,socket,head,ws=>{
+      ws.on('error',()=>ws.terminate())
+      ws.on('pong',()=>{ws.awaitingPong=false})
+      ws.compact=true
+      ws.end=()=>ws.close()
+      ws.deliver=(type,value)=>{
+        if(ws.bufferedAmount>262144)return ws.terminate()
+        if(ws.readyState===ws.OPEN)ws.send(JSON.stringify([type,value]))
+      }
+      ws.on('message',(data,binary)=>{
+        const path=data.toString()
+        if(binary||!/^pick\/[a-f0-9-]{36}\/\d{1,2}\/\d{1,3}$/.test(path))return ws.close(1008)
+        if(ws.readyState!==ws.OPEN||identity(db,token)!==id)return ws.close(1008)
+        command(id,...path.split('/'))
+      })
+      subscribe(req,ws,id,token)
+    })
+  })
+  return http
+}
+const server=listener(true)
 server.listen(Number(process.env.PORT||4173),'127.0.0.1',()=>{
   const {port}=server.address()
   console.log('http://127.0.0.1:'+port)
-  if(lan) createServer((req,res)=>{
-    if(!subnet.check(req.socket.remoteAddress)) return res.writeHead(403).end()
-    handle(req,res)
-  }).listen(port,lan,()=>console.log('http://'+lan+':'+port))
+  if(lan)listener(false).listen(port,lan,()=>console.log('http://'+lan+':'+port))
 })
