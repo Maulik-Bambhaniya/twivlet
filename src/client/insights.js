@@ -1,6 +1,7 @@
 import {config,icons,toast} from './social.js'
 import {games,labels} from '../shared/arcade.js'
 import {signed,tiers} from '../shared/rank.js'
+import {badge} from './art.js'
 
 const box=document.querySelector('#insights')
 const find=q=>box.querySelector(q)
@@ -80,7 +81,7 @@ function gamesTable(p){
   if(!p.stats)return '<p>Game stats are private.</p>'
   return Object.entries(games).map(([kind,[name]])=>{
     const rows=p.stats.games.filter(g=>g.game===name)
-    return `<section class="gameRow"><div class="row"><h3>${name}</h3>${canPractice?'<button data-train="'+kind+'">Practice</button>':''}</div>
+    return `<section class="gameRow"><div class="row"><h3>${badge(kind)}${name}</h3>${canPractice?'<button data-train="'+kind+'">Practice</button>':''}</div>
       ${rows.length?'<table><tr><th>Level</th><th>Rounds</th><th>Avg pts</th><th>Of max</th></tr>'+labels.map(label=>{
         const g=rows.find(r=>r.label===label)
         return g?`<tr><td>${label}</td><td>${g.n}</td><td>${g.average}</td><td>${g.percent}%</td></tr>`:''

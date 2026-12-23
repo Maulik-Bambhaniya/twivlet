@@ -1,5 +1,6 @@
 import {games,labels,range,needle,neighbors,create,start,action,tickWave,visible,finishRound,botMove,draw,random} from '../shared/arcade.js'
 import {cue,celebrate} from './preferences.js'
+import {badge,icon} from './art.js'
 
 let animation
 export function clearPlay(){
@@ -55,7 +56,8 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
     return node
   }
   if(phase==='prepare'){
-    add('p','guide',games[b.kind][1])
+    const guide=add('p','guide',games[b.kind][1])
+    guide.insertAdjacentHTML('afterbegin',badge(b.kind))
     return
   }
   if(rival) add('div','watch','You +'+own.score+' pts · Live rival view')
@@ -186,7 +188,7 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
     stop()
     main.innerHTML=`<section class="match setup"><small>Local play · No RP</small><h2>Practice</h2>
       <label>Game<select id="game"><option value="">Shuffle all eight</option>${Object.entries(games).map(([k,[name]])=>'<option value="'+k+'">'+name+'</option>').join('')}</select></label>
-      <p id="tip"></p>
+      <div id="tip" aria-live="polite"></div>
       <label>Difficulty<select id="difficulty"><option value="">Random</option>${labels.map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')}</select></label>
       <label>Rounds<select id="length">${[1,3,5,7,10].map(n=>'<option>'+n+'</option>').join('')}<option value="0">Unlimited</option></select></label>
       <label>Mode<select id="mode"><option value="">Solo</option><option value="bot">Local bot</option><option value="demo">Guided demo</option></select></label>
@@ -194,7 +196,10 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
     const get=id=>main.querySelector('#'+id)
     if(botDefault)get('mode').value='bot'
     if(initialGame)get('game').value=initialGame
-    get('game').onchange=()=>get('tip').textContent=games[get('game').value]?.[1]??'Try all eight games in random order.'
+    get('game').onchange=()=>{
+      const selected=get('game').value
+      get('tip').innerHTML=selected?badge(selected)+games[selected][1]:icon('shuffle')+'Try all eight games in random order.'
+    }
     get('game').onchange()
     get('back').onclick=home
     main.querySelector('.primary').onclick=()=>{
@@ -225,7 +230,7 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
     clearPlay()
     const focus=document.activeElement?.dataset.cell
     main.innerHTML=`<section class="match practice"><small>${demo?'Guided demo':'Practice'} · ${b.label} · ${round}${rounds?' / '+rounds:''}</small>
-      <h2>${games[b.kind][0]}</h2>
+      <h2>${phase==='play'?badge(b.kind):''}${games[b.kind][0]}</h2>
       <div class="tools"><button id="pause">${paused?'Resume':'Pause'}</button><output></output><button id="retry">Retry</button></div>
       <div id="playarea"></div></section>`
     main.querySelector('#retry').onclick=()=>launch(true)
@@ -235,7 +240,11 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
       render()
     }
     const area=main.querySelector('#playarea')
-    if(paused!=null){area.innerHTML='<h2>Paused</h2>';return}
+    if(paused!=null){
+      main.querySelector('output').textContent='Paused'
+      area.innerHTML='<div class="guide">'+badge(b.kind)+games[b.kind][1]+'</div><p>Resume to continue with the same board and time left.</p>'
+      return
+    }
     if(phase==='done'){
       stop()
       const before=Number(localStorage[bestKey()]||0)

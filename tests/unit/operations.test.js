@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {accountTables} from '../../src/server/accounts.js'
 import {statistics} from '../../src/server/records.js'
-import {operations,usage} from '../../src/server/operations.js'
+import {operations,usage,enroll} from '../../src/server/operations.js'
 import {randomUUID} from 'node:crypto'
 import {Match} from '../../src/server/game.js'
 
@@ -19,6 +19,20 @@ function setup(){
   const action=(action,args={},role='owner')=>ops.execute(role,{action,reason:'Test review',request:randomUUID(),...args})
   return {db,stats,ops,action}
 }
+test('explicit rotation replaces both owner factors and preserves the other role',async()=>{
+  const {db}=setup()
+  const old=await enroll(db,'owner')
+  await enroll(db,'moderator')
+  const mod=db.prepare("SELECT salt FROM operators WHERE role='moderator'").get()
+  await assert.rejects(enroll(db,'owner'),/already enrolled/)
+  db.exec("UPDATE operators SET lastStep=123 WHERE role='owner'")
+  const next=await enroll(db,'owner',{rotate:true})
+  assert.notEqual(next.secret,old.secret)
+  assert.notEqual(next.password,old.password)
+  assert.equal(db.prepare("SELECT lastStep FROM operators WHERE role='owner'").get().lastStep,-1)
+  assert.deepEqual(db.prepare("SELECT salt FROM operators WHERE role='moderator'").get(),mod)
+  db.close()
+})
 test('owner preview, revision pinning, rollback and invalid settings',()=>{
   const {db,ops,action}=setup()
   const rules=ops.rules()

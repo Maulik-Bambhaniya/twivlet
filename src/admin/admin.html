@@ -2,15 +2,17 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Twivlet · Local administration</title>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/polish.css">
 <body class="admin">
 <header><strong>twivlet<span>.</span></strong><small>Local administration</small><a href="/">Play</a></header>
 <main>
 <p role="status" id="status"></p>
-<section id="signin"><h2>Sign in</h2><p>First visit? Run <code>npm run admin:setup -- owner</code> in a private terminal on this PC.</p>
+<section id="signin"><h2>Sign in</h2><p>Enter your admin password and the current six-digit code from your authenticator app.</p>
+<details><summary>Where do I get the code?</summary><p>First setup only — run <code>npm.cmd run admin:setup -- owner</code> in a private terminal on this PC. For the beta use <code>npm.cmd run beta:admin -- owner</code>.</p><p>In your authenticator app, add an account. Scan the terminal QR code or enter the setup key as a time-based key. Use the six digits shown for Twivlet below. Keep the password, setup key and QR code private.</p></details>
 <form id="login">
 <label>Role<select name="role"><option>owner</option><option>moderator</option></select></label>
 <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="one-time-code"></label>
+<label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 digits" title="Enter the current six digits from your authenticator app" required autocomplete="one-time-code"></label>
 <button class="primary">Sign in</button></form></section>
 <div id="console" hidden>
 <div class="row"><h2 id="heading">Overview</h2><button id="reload">Refresh</button><button id="logout">Sign out</button></div>
@@ -35,4 +37,18 @@
 <h3>Version history</h3><div id="versions"></div></section>
 <section><h3>Rated rounds · Last 7 days</h3><p>Device categories are estimates. A difference in scores alone does not establish a device advantage.</p><div id="metrics"></div></section>
 <section><h3>Audit log</h3><div id="audit"></div></section></div></main>
+<dialog id="actionDialog" aria-labelledby="actionTitle" aria-describedby="actionTarget">
+  <h2 id="actionTitle"></h2>
+  <p id="actionTarget"></p>
+  <form id="actionForm">
+    <div id="correction" hidden>
+      <label>RP change <input id="amount" type="text" inputmode="text" placeholder="+10 or -10" maxlength="4" autocomplete="off"></label>
+      <div id="balance" role="status"></div>
+    </div>
+    <label for="reason" id="reasonLabel">Audit reason</label>
+    <textarea id="reason" rows="4" cols="32" minlength="4" maxlength="240" required placeholder="4–240 characters"></textarea>
+    <div id="actionError" class="warning" role="alert"></div>
+    <div class="row"><button type="button" id="cancelAction">Cancel</button><button type="submit" id="saveAction"></button></div>
+  </form>
+</dialog>
 <script type="module" src="/admin.js"></script></body></html>

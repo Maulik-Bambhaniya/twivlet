@@ -82,22 +82,57 @@ export function setupUI(){
   for(const key of ['pointerdown','keydown'])document.addEventListener(key,()=>{if(prefs.sound)unlock()},{capture:true})
   get('sound').onclick=()=>{prefs.sound=!prefs.sound;save();if(prefs.sound){unlock();cue('select')}}
   const panel=get('settings')
+  for(const modal of document.querySelectorAll('dialog')){
+    const outside=e=>{
+      const r=modal.getBoundingClientRect()
+      return e.target===modal&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)
+    }
+    let backdrop=false
+    modal.addEventListener('pointerdown',e=>{backdrop=e.isPrimary&&e.button===0&&outside(e)})
+    modal.addEventListener('pointercancel',()=>{backdrop=false})
+    modal.addEventListener('click',e=>{
+      if(backdrop&&outside(e))modal.close()
+      backdrop=false
+    })
+  }
+  const panes=panel.querySelectorAll('[data-pane]')
+  for(const button of panes)button.onclick=()=>{
+    for(const item of panes){
+      item.setAttribute('aria-pressed',item===button)
+      get(item.dataset.pane).hidden=item!==button
+    }
+    panel.querySelector('.sheetScroll').scrollTop=0
+  }
+  function audioState(){
+    get('volumeValue').textContent=prefs.volume+'%'
+    get('previewAudio').disabled=!prefs.sound||!prefs.volume
+    get('audioNote').textContent=!prefs.sound?'Sound is off. Turn it on to hear effects and music.':
+      !prefs.volume?'Raise the volume to hear sound.':'Lobby music plays between matches.'
+    panel.querySelector('[name=volume]').disabled=!prefs.sound
+    panel.querySelector('[name=music]').disabled=!prefs.sound
+  }
+  get('previewAudio').onclick=()=>{unlock();cue('start')}
   get('options').onclick=()=>{
+    panes[0].click()
+    for(const details of panel.querySelectorAll('details'))details.open=false
     for(const el of panel.querySelectorAll('[name]')){
       if(el.type==='checkbox')el.checked=prefs[el.name]
       else el.value=prefs[el.name]
       el.oninput=()=>{
         prefs[el.name]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value
         save()
+        audioState()
         if(el.name==='sound'&&el.checked)unlock()
         if(el.name==='music'&&el.checked)cue('start')
       }
     }
+    audioState()
     get('install').hidden=!install
     get('installNote').textContent=install?'Install Twivlet on this device.':!window.isSecureContext?'Installation and offline practice need HTTPS or localhost. Browser play works here.':'Use your browser’s install or home screen option if available.'
     get('fullscreen').hidden=!document.fullscreenEnabled
     get('fullscreen').textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen'
     panel.showModal()
+    panel.querySelector('.sheetScroll').scrollTop=0
   }
   get('doneSettings').onclick=()=>panel.close()
   get('fullscreen').onclick=async()=>{

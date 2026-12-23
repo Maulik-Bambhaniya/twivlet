@@ -16,6 +16,8 @@
     "test:load": "node tests/load/burst.js",
     "test:mobile": "node tests/smoke/performance.js",
     "test:latency": "node tests/smoke/latency.js",
+    "test:visual": "node tests/smoke/visual.js",
+    "test:ui": "node tests/smoke/interactions.js",
     "smoke": "node tests/smoke/multiplayer.js",
     "smoke:practice": "node tests/smoke/practice.js",
     "smoke:rooms": "node tests/smoke/rooms.js",
@@ -27,6 +29,7 @@
     "playwright-core": "^1.66.1"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
     "otpauth": "^9.6.0",
     "pngjs": "^7.0.0",

@@ -28,13 +28,19 @@ export function opsSchema(db){
   CREATE TABLE IF NOT EXISTS puzzles(match TEXT PRIMARY KEY,boards TEXT);`)
   db.prepare('INSERT OR IGNORE INTO revisions VALUES (1,?,?)').run(Date.now(),JSON.stringify(defaults))
 }
-export async function enroll(db,role){
+export async function enroll(db,role,{rotate=false}={}){
   check(roles.includes(role),'Use owner or moderator')
   opsSchema(db)
-  check(!db.prepare('SELECT 1 FROM operators WHERE role=?').get(role),'Role already enrolled')
+  const current=db.prepare('SELECT salt FROM operators WHERE role=?').get(role)
+  if(rotate)check(current,'Role has not been enrolled yet')
+  else check(!current,'Role already enrolled. Use --rotate only to replace the password and authenticator.')
   const password=randomBytes(24).toString('base64url'),salt=randomBytes(16).toString('hex')
   const secret=new Secret({size:20}).base32
-  db.prepare('INSERT INTO operators(role,salt,digest,secret) VALUES (?,?,?,?)').run(role,salt,await derive(password,salt,64),secret)
+  const digest=await derive(password,salt,64)
+  if(rotate){
+    check(db.prepare('UPDATE operators SET salt=?,digest=?,secret=?,lastStep=-1 WHERE role=? AND salt=?')
+      .run(salt,digest,secret,role,current.salt).changes,'Credentials changed during rotation')
+  }else db.prepare('INSERT INTO operators(role,salt,digest,secret) VALUES (?,?,?,?)').run(role,salt,digest,secret)
   return {password,secret}
 }
 export function usage(count,limit){
@@ -145,9 +151,9 @@ export function operations(db,stats){
     const drift=totp.validate({token:code,window:1,timestamp:now})
     check(timingSafeEqual(row.digest,digest)&&drift!==null,'Sign-in failed')
     const step=Math.floor(now/30000)+drift
-    check(db.prepare('UPDATE operators SET lastStep=? WHERE role=? AND lastStep<?').run(step,role,step).changes,'Use a fresh code')
+    check(db.prepare('UPDATE operators SET lastStep=? WHERE role=? AND lastStep<? AND salt=?').run(step,role,step,row.salt).changes,'Use a fresh code')
     const token=randomUUID()
-    sessions.set(token,{role,at:now})
+    sessions.set(token,{role,at:now,salt:row.salt})
     db.prepare('INSERT INTO audit VALUES (?,?,?,?,?,?)').run(now,role,'login','','MFA',randomUUID())
     return token
   }
@@ -168,6 +174,10 @@ export function operations(db,stats){
       const data=JSON.parse(body)
       for(const [key,s] of sessions)if(Date.now()-s.at>=1800000)sessions.delete(key)
       let session=sessions.get(cookie)
+      if(session&&db.prepare('SELECT salt FROM operators WHERE role=?').get(session.role)?.salt!==session.salt){
+        sessions.delete(cookie)
+        session=null
+      }
       if(data.action==='login'){
         const token=await login(data)
         sessions.delete(cookie)

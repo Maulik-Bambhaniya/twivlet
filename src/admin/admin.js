@@ -4,6 +4,7 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const date=t=>new Date(t).toLocaleString()
 let dashboard,preview
 function login(){
+  $('actionDialog').close()
   $('signin').hidden=false
   $('console').hidden=true
   $('login').reset()
@@ -22,11 +23,67 @@ function run(fn){
     try{await fn(e)}catch(err){$('status').textContent=err.message}
   }
 }
-async function commit(action,args){
-  const reason=prompt('Confirm '+action+' with a reason for the audit log. Warning text is shown to the player.')
-  if(!reason)return
-  render(await request(action,{...args,reason,request:crypto.randomUUID()}))
-  $('status').textContent='Saved · '+action
+const dialog=$('actionDialog'),form=$('actionForm'),amount=$('amount'),save=$('saveAction')
+const labels={warn:'Send warning',suspend:'Suspend player',restore:'Restore access',correct:'Adjust RP',
+  resolve:'Resolve case',publish:'Publish rules',rollback:'Roll back rules'}
+let pending,saving=false
+function commit(action,args,player){
+  if(dialog.open||saving)return
+  pending={action,args,player,request:crypto.randomUUID()}
+  form.reset()
+  $('actionTitle').textContent=save.textContent=labels[action]
+  $('actionTarget').textContent=player?'#'+player.player+' · '+player.name+' · '+player.rp+' RP':
+    action==='resolve'?'Review queue · '+args.kind+' #'+args.item:
+    action==='rollback'?'Restore version '+args.restore+' for new matches.':'Apply the previewed rules to new matches.'
+  $('reasonLabel').textContent=action==='warn'?'Warning shown to the player and saved in the audit log':'Reason for the audit log'
+  $('correction').hidden=amount.disabled=action!=='correct'
+  $('actionError').textContent=''
+  updateAction()
+  dialog.showModal()
+  const first=action==='correct'?amount:$('reason')
+  first.focus()
+}
+function updateAction(){
+  const {player,action}=pending
+  let valid=true
+  if(action==='correct'){
+    const delta=Number(amount.value)
+    valid=/^[+-]?\d+$/.test(amount.value.trim())&&delta!==0&&Math.abs(delta)<=50&&player.rp+delta>=0
+    $('balance').textContent=valid?player.rp+' → '+(player.rp+delta)+' RP':'Add or subtract 1–50 RP. The balance cannot go below zero.'
+  }
+  save.disabled=saving||!valid||$('reason').value.trim().length<4
+}
+form.oninput=updateAction
+$('cancelAction').onclick=()=>dialog.close()
+dialog.oncancel=e=>{if(saving)e.preventDefault()}
+dialog.onclose=()=>{pending=null;form.reset()}
+let outside=false
+function onBackdrop(e){
+  const r=dialog.getBoundingClientRect()
+  return e.target===dialog&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)
+}
+dialog.onpointerdown=e=>{outside=onBackdrop(e)}
+dialog.onclick=e=>{if(!saving&&outside&&onBackdrop(e))dialog.close();outside=false}
+form.onsubmit=async e=>{
+  e.preventDefault()
+  if(!pending||saving||save.disabled)return
+  const {action,args,request:id,player}=pending
+  const payload={...args,reason:$('reason').value.trim(),request:id}
+  if(action==='correct')payload.delta=Number(amount.value)
+  saving=save.disabled=$('cancelAction').disabled=true
+  $('actionError').textContent=''
+  try{
+    const data=await request(action,payload)
+    dialog.close()
+    render(data)
+    $('status').textContent='Saved · '+labels[action]+(player?' · '+player.name:'')
+    if(player)await lookup()
+  }catch(err){
+    $(dialog.open?'actionError':'status').textContent=err.message
+  }finally{
+    saving=$('cancelAction').disabled=false
+    if(dialog.open)updateAction()
+  }
 }
 async function review(match){
   $('summary').textContent=JSON.stringify(await request('match',{match}),null,2)
@@ -60,25 +117,30 @@ function render(data){
   $('audit').innerHTML=data.audit.map(a=>'<article>'+date(a.at)+' · '+esc(a.role)+' · '+esc(a.action)+' '+esc(a.target)+' · '+esc(a.reason)+'</article>').join('')
   $('metrics').innerHTML=data.metrics.map(m=>'<article>'+esc(m.device)+' · '+esc(m.level)+' · '+m.rounds+' rounds · '+m.pct+'% of possible points</article>').join('')||'No rated rounds yet'
 }
+const codeInput=$('login').elements.code
+codeInput.oninput=()=>{
+  codeInput.value=codeInput.value.replace(/\s/g,'')
+  codeInput.setCustomValidity(/^[0-9]{0,6}$/.test(codeInput.value)?'':'Use the six digits from your authenticator app. The setup key belongs in the app.')
+}
 $('login').onsubmit=run(async()=>{
   const args=Object.fromEntries(new FormData($('login')))
-  $('login').reset()
+  codeInput.value=''
   render(await request('login',args))
+  $('login').reset()
 })
 $('logout').onclick=run(async()=>{await request('logout');location.reload()})
 $('reload').onclick=run(async()=>render(await request('status')))
 $('match').onsubmit=run(()=>review($('match').elements.match.value))
-$('lookup').onsubmit=run(async()=>{
+$('lookup').onsubmit=run(lookup)
+async function lookup(){
   const rows=await request('lookup',Object.fromEntries(new FormData($('lookup'))))
   $('players').innerHTML=rows.map(p=>`<article>#${p.player} · ${esc(p.name)} · ${p.rp} RP
     ${['warn',p.suspended?'restore':'suspend',...(dashboard.role==='owner'?['correct']:[])].map(action=>'<button data-action="'+action+'" data-player="'+p.player+'">'+action+'</button>').join(' ')}</article>`).join('')||'No players found'
   for(const btn of document.querySelectorAll('[data-player]'))btn.onclick=run(()=>{
-    const action=btn.dataset.action
-    const delta=action==='correct'?Number(prompt('Signed RP correction, from −50 to +50')):undefined
-    if(action==='correct'&&!delta)return
-    return commit(action,{player:Number(btn.dataset.player),delta})
+    const player=Number(btn.dataset.player)
+    return commit(btn.dataset.action,{player},rows.find(p=>p.player===player))
   })
-})
+}
 $('rules').oninput=()=>{$('publish').hidden=true;$('preview').textContent=''}
 $('rules').onsubmit=run(async()=>{
   const settings={kinds:[...$('pool').querySelectorAll(':checked')].map(el=>el.value)}

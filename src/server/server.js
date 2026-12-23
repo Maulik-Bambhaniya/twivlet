@@ -39,12 +39,14 @@ const files={
   '/offline.html':['../client/offline.html','text/html'],
   '/style.css':['../client/styles/style.css','text/css'],
   '/theme.css':['../client/styles/theme.css','text/css'],
+  '/polish.css':['../client/styles/polish.css','text/css'],
+  '/nunito.woff2':['../../node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2','font/woff2'],
   '/sw.js':['../../public/sw.js','text/javascript'],
   '/manifest.webmanifest':['../../public/manifest.webmanifest','application/manifest+json'],
   '/icon-192.png':['../../public/icons/icon-192.png','image/png'],
   '/icon-512.png':['../../public/icons/icon-512.png','image/png']
 }
-for(const name of ['app','play','social','insights','preferences','offline'])
+for(const name of ['app','play','social','insights','preferences','offline','art','arena'])
   files['/'+name+'.js']=['../client/'+name+'.js','text/javascript']
 for(const name of ['arcade','rank']){
   files['/shared/'+name+'.js']=['../shared/'+name+'.js','text/javascript']
@@ -54,7 +56,7 @@ for(const name of ['arcade','rank']){
 const assets=new Map(Object.entries(files).map(([path,[file,type]])=>{
   const body=readFileSync(new URL(file,import.meta.url))
   const etag='W/"'+createHash('sha256').update(body).digest('base64url')+'"'
-  return [path,{body,type,etag,gzip:type==='image/png'?null:gzipSync(body)}]
+  return [path,{body,type,etag,gzip:type==='image/png'||type==='font/woff2'?null:gzipSync(body)}]
 }))
 function asset(url,req,res){
   const {body,type,gzip,etag}=assets.get(url)

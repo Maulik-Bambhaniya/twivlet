@@ -4,6 +4,8 @@ Run commands from the repository root. If PowerShell blocks npm scripts, use `np
 
 ## Local operators
 
+To replace an exposed or lost owner password and authenticator key, run `npm.cmd run admin:setup -- owner --rotate` in a private terminal on the host. For beta use `npm.cmd run beta:admin -- owner --rotate`. This immediately replaces both factors. Save the new password and scan the QR code into an authenticator app or add the time-based setup key manually. Never share the terminal output. Enter the six-digit code from the app on the sign-in page. Restart older server builds to clear any existing admin sessions.
+
 Only the PC loopback listener serves http://127.0.0.1:4173/admin. There are no default credentials. On the PC, use a private interactive terminal in the project folder and run `npm run admin:setup -- owner` once. Save the generated password in a password manager and enter the separate setup key into an authenticator. Never share the key, password, terminal output or database. Run `npm run admin:setup -- moderator` separately if needed. Each role has one local login. The database holds password hashes and authenticator secrets. Restrict filesystem access to trusted operators.
 
 Sessions expire after 30 minutes. Changes require a fresh sign-in after five minutes. Use a new authenticator code each time. Both roles can review reports and appeals, inspect saved matches by ID, warn players, suspend multiplayer access or restore it. Suspensions do not interrupt matches in progress. Only owners can post compensating rating entries or publish and roll back settings. Use the signed RP amount to correct a rating in the lobby. Corrections are limited to 50 RP at a time and preserve existing match records. A reason is required for each change.

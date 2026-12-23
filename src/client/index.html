@@ -5,6 +5,10 @@
 <title>Twivlet · Two minds. One winner.</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/polish.css">
+<link rel="preload" href="/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="/art.js">
+<link rel="modulepreload" href="/arena.js">
 <link rel="modulepreload" href="/app.js">
 <link rel="modulepreload" href="/shared/arcade.js">
 <link rel="modulepreload" href="/play.js">
@@ -17,6 +21,7 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <header>
   <button id="logo" aria-label="Twivlet home"><strong>twivlet<span>.</span></strong></button>
+  <nav class="lobbyNav"><button id="stats">My stats</button><button id="leaders">Leaderboard</button></nav>
   <button id="profile"></button>
   <button id="sound" class="iconBtn" aria-label="Mute sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path class="soundMark"/></svg></button>
   <button id="options" class="iconBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6m5 0h7M3 12h11m5 0h2M3 18h3m5 0h10"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
@@ -33,24 +38,50 @@
 <div id="offline" role="status"></div>
 <div id="bulletin" role="status" hidden></div>
 <button id="update" hidden>Update Twivlet</button>
+<dialog id="guideBook" aria-labelledby="guideTitle">
+  <div class="row"><h2 id="guideTitle">How to play</h2><button id="guideClose" aria-label="Close guide" autofocus>×</button></div>
+  <div class="sheetScroll">
+    <ol><li><b>Pick your match</b>Choose a round count and hit Play now, or invite a friend to a private room.</li>
+    <li><b>Race on identical boards</b>Read the prompt, then solve each puzzle. Speed and accuracy earn extra points.</li>
+    <li><b>Win on total points</b>Tied? Play up to three extra rounds. Practice and private rooms never change your rating.</li></ol>
+    <h3>Explore the games</h3><div id="guideGames"></div>
+    <div id="guideHint" aria-live="polite"></div>
+    <button id="guidePractice" class="primary"></button>
+  </div>
+</dialog>
 <dialog id="settings" aria-labelledby="settingsTitle">
-  <div class="row"><h2 id="settingsTitle">Settings</h2><button id="doneSettings">Done</button></div>
+  <div class="row"><h2 id="settingsTitle">Settings</h2><button id="doneSettings" autofocus>Done</button></div>
+  <nav aria-label="Settings sections"><button data-pane="gamePrefs">Game</button><button data-pane="audioPrefs">Audio</button><button data-pane="helpPrefs">Help</button></nav>
+  <div class="sheetScroll">
+  <section id="gamePrefs">
+  <h3>Appearance</h3>
   <label>Theme<select name="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
   <label>High contrast<input type="checkbox" name="contrast"></label>
   <label>Reduce motion<input type="checkbox" name="reduce"></label>
-  <label>Sound<input type="checkbox" name="sound"></label>
-  <label>Volume<input type="range" min="0" max="100" name="volume"></label>
-  <label>Lobby music<input type="checkbox" name="music"></label>
+  <h3>Movement controls</h3>
   <label>Direction buttons<select name="hand"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
   <label>Button size<select name="size"><option value="normal">Standard</option><option value="large">Large</option></select></label>
-  <button id="fullscreen">Fullscreen</button> <button id="install" hidden>Install app</button>
+  <p>For Fault Zone and Pulse Runner</p>
+  <div class="deviceActions"><button id="fullscreen">Fullscreen</button> <button id="install" hidden>Install app</button></div>
   <p id="installNote"></p>
-  <details><summary>How to play</summary><p>Select rounds and press Play, or create a private room. Solving quickly and accurately earns bonuses. Ties get up to three extra rounds. Practice includes guided demos and never affects RP.</p><p>Use touch, a mouse, or arrows and Enter. Use Space in Phase Lock. Online timers continue while settings are open.</p></details>
+  </section>
+  <section id="audioPrefs" hidden>
+  <h3>Audio preferences</h3>
+  <label>Sound<input type="checkbox" name="sound"></label>
+  <label>Volume<input type="range" min="0" max="100" name="volume"><b id="volumeValue"></b></label>
+  <label>Lobby music<input type="checkbox" name="music"></label>
+  <p id="audioNote" role="status"></p><button id="previewAudio">Test sound</button>
+  </section>
+  <section id="helpPrefs" hidden>
+  <h3>Player support</h3>
+  <button id="openGuide">How to play</button>
+  <p>Use touch, a mouse, or arrows and Enter. Use Space in Phase Lock. Online timers continue while settings are open.</p>
   <details><summary>Play rules and privacy</summary><p>Play independently and avoid coordinated results. Leaving a live rated match can cost RP. Repeated disconnects can delay matchmaking. Reports are reviewed by the server operator.</p><p>This local server stores your session, profile, match summaries, reports and submitted feedback. Preferences and practice results stay in this browser. Guest profiles are private. Registered players can adjust visibility under My stats.</p></details>
   <details><summary>Feedback and appeals</summary>
   <form id="feedback"><select id="category" aria-label="Category"><option value="feedback">Feedback</option><option value="appeal">Appeal</option></select>
   <textarea required maxlength="500" aria-label="Message to the server operator" placeholder="Include a match ID if relevant. Leave out personal details."></textarea>
   <button>Send to server operator</button><div id="feedbackStatus" role="status"></div></form></details>
+  </section></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
 <dialog id="panel"></dialog>

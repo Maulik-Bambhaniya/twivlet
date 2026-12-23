@@ -56,6 +56,9 @@ The server creates `data/twivlet.sqlite` on first use. Git ignores local data, e
 | `npm run test:load` | Run 50 simultaneous WebSocket matches and verify recovery and storage |
 | `npm run test:load -- --http` | Repeat the same workload using HTTP and server-sent events |
 | `npm run test:latency` | Hold a tap, verify immediate feedback, then drop the socket mid-round |
+| `npm run test:ui` | Check small screens, rapid taps, shortcuts, profile names, pauses and room invites |
+| `npm run test:visual` | Capture desktop, phone, live match and local operator screens under `test-results/after` |
+| `npm run smoke:profiles -- --screens` | Capture populated profiles and privacy states under `test-results/extra` |
 | `npm run test:mobile` | Measure cold and repeat lobby loads in Chrome |
 | `npm run smoke:all` | Run all five browser suites with locally installed Chrome |
 | `npm run smoke` | Test multiplayer, scoring, reconnects and rematches |
@@ -67,6 +70,8 @@ The server creates `data/twivlet.sqlite` on first use. Git ignores local data, e
 | `npm run icons` | Regenerate the PNG app icons |
 
 Browser tests start temporary loopback servers with isolated databases. You can leave the main server stopped.
+
+For a visual comparison, run `npm run test:visual -- before` before making changes, then `npm run test:visual` afterward. Each run replaces its own captures. Compare the contact sheets and full-size PNGs in `test-results`. Guest names and puzzle contents are randomized. The mobile view uses Chrome device emulation.
 
 ## Documentation
 

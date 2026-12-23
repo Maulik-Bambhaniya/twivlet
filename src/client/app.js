@@ -1,7 +1,8 @@
 import {games} from '../shared/arcade.js'
 import {boardUI,clearPlay,practice} from './play.js'
 import {config,toast,privateMenu,setProfile,party,social} from './social.js'
-import {rank} from '../shared/rank.js'
+import {icon,badge} from './art.js'
+import {arena} from './arena.js'
 import {setupUI,cue,celebrate} from './preferences.js'
 setupUI()
 const insights=document.querySelector('#insights')
@@ -48,6 +49,9 @@ function pick(id,round,n){
   else post(path)
 }
 let state, offset, timer, choice=Number(localStorage.rounds??5)
+if(![0,3,5,7,10].includes(choice))choice=5
+document.querySelector('#stats').insertAdjacentHTML('afterbegin',icon('chart'))
+document.querySelector('#leaders').insertAdjacentHTML('afterbegin',icon('trophy'))
 async function post(path){
   try{
     const res=await fetch('/'+path,{method:'POST'})
@@ -87,6 +91,14 @@ const handlers={
 const dialog=document.querySelector('dialog[aria-labelledby="question"]')
 const exit=document.querySelector('#exit')
 const logo=document.querySelector('#logo')
+function pausePractice(){
+  const pause=main.querySelector('#pause:not([hidden])')
+  if(stopPractice&&pause?.textContent==='Pause')pause.click()
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePractice()})
+for(const button of document.querySelectorAll('#options,#profile')){
+  button.addEventListener('click',pausePractice,true)
+}
 logo.onclick=exit.onclick=()=>{
   if(stopPractice){
     stopPractice()
@@ -110,39 +122,34 @@ logo.onclick=exit.onclick=()=>{
   dialog.showModal()
 }
 
-const art=`<svg viewBox="0 0 480 420" aria-label="Pip and Tuck">
-<g stroke="#281c40" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-<ellipse cx="239" cy="345" rx="194" ry="21" fill="#cab6fa" stroke="none"/>
-<path d="M93 297l-10 40h29m60-40 9 40h26m94-40-8 40h28m51-40 13 40h25" fill="none"/>
-<g class="mascot" tabindex="0" role="button" aria-label="Cheer for Pip" transform="rotate(-10 140 230)">
-<rect x="50" y="123" width="183" height="188" rx="55" fill="#a386fa"/>
-<path d="M53 215Q8 239 28 271M229 229l21-18" fill="none"/>
-<path d="M92 151h35" stroke="#d6c5ff" stroke-width="12"/>
-<path d="M143 200v17m44-17v17" stroke-width="15"/>
-<path d="M151 239q14 18 28 0" fill="none"/>
-</g>
-<g class="mascot" tabindex="0" role="button" aria-label="Cheer for Tuck" transform="rotate(9 335 236)">
-<path d="M254 238Q239 200 278 187Q284 143 325 156Q358 121 386 164Q435 165 424 209Q464 245 422 268Q421 319 377 302Q343 340 312 305Q263 318 266 277Q223 265 254 238Z" fill="#ffa961"/>
-<path d="M295 208v17m44-17v17" stroke-width="15"/>
-<path d="M304 245q14 18 28 0M424 234q36-7 31-43" fill="none"/>
-</g>
-<path d="M219 28h55l-23 41h34l-72 77 16-54h-32Z" fill="#ffe275"/>
-<path d="M56 43q2 28 26 29-24 3-26 28-3-26-26-28 23-1 26-29Zm346 19q2 28 26 29-24 3-26 28-3-26-26-28 23-1 26-29Z" fill="white" stroke-width="5"/>
-</g></svg>`
-
 function startPractice(bot=false,kind=''){
+  if(stopPractice)return
   exit.hidden=false
+  clearInterval(timer)
+  window.scrollTo(0,0)
   stopPractice=practice(main,()=>exit.click(),bot,config.device,kind)
 }
 function lobby(waiting) {
-  main.innerHTML=`<section class="lobby"><div><small>8 games &nbsp; / &nbsp; 1 vs 1 &nbsp; / &nbsp; <span id="online">${config.online} online</span></small>
-  <h1>${waiting?'Finding a<br>rival…':'Two minds.<br><span>One winner.</span>'}</h1>
-  <p>${waiting?'Ask a rival to press Play with the same round count or Any.':'Race through memory, logic and timing challenges on the same boards.'}</p>
-  ${waiting?'':`<b>Rounds</b><div class="choices">${[3,5,7,10,0].map(n=>`<button data-n="${n}" aria-pressed="${choice===n}">${n||'Any'}</button>`).join('')}</div>`}
-  ${waiting?'<div id="wait"></div>':''}
-  <button class="primary" id="play">${waiting?'Cancel':'Play &nbsp; →'}</button>
-  <div class="modes"><button id="practice">${waiting?'Practice while waiting':'Practice'}</button>${waiting?'<button id="any">Try Any</button><button id="bot" hidden>Local bot · No RP</button>':'<button id="private">Private room</button>'}</div></div>
-  <aside>${art}${waiting?'':`<nav class="scoreNav"><button id="stats">${rank(state.rp).name} · My stats</button><button id="leaders">Leaderboard</button></nav>`}</aside></section>`
+  const deck=Object.entries(games).map(([kind,[name,guide]])=>
+    `<button data-game="${kind}" title="${guide}" aria-label="Practice ${name}">${badge(kind)}<b>${name}</b></button>`).join('')
+  main.innerHTML=`<section class="lobby ${waiting?'waiting':''}">
+  <div class="launch">
+  <div class="eyebrow"><span id="online">${config.online} online</span> <b>1 vs 1</b> <b>8 games</b></div>
+  <h1>${waiting?'Finding a<br><span>rival…</span>':'Two minds.<br><span>One winner.</span>'}</h1>
+  <p>${waiting?'Stay here or warm up in practice. Your match starts as soon as we find a rival.':'Same puzzles, same clock. Beat your rival with quick thinking and accurate moves.'}</p>
+  ${waiting?'<div id="wait" role="timer"></div>':`<div class="roundLabel"><b>Rounds</b><span id="duration"></span></div>
+  <div class="choices" role="group" aria-label="Match rounds">${[3,5,7,10,0].map(n=>`<button data-n="${n}" aria-pressed="${choice===n}">${n||'Any'}</button>`).join('')}</div>`}
+  <button class="primary" id="play">${waiting?'Cancel':icon('play')+'Play now'}</button>
+  <div class="modes"><button id="practice">${icon('target')}${waiting?'Practice while waiting':'Practice'}</button>${waiting?'<button id="any">Try Any</button><button id="bot" hidden>Local bot · No RP</button>':`<button id="private">${icon('friends')}Private room</button>`}</div></div>
+  <aside>${arena}</aside></section>
+  ${waiting?'':`<section class="arcade"><div class="row"><h2>Warm up</h2><button id="how">${icon('help')}How to play</button></div>
+  <div class="shelf">${deck}</div></section>`}`
+  const duration=()=>{
+    if(!waiting)main.querySelector('#duration').textContent=({3:'Quick match',5:'Standard match',7:'Long match',10:'Marathon',0:'First available match'})[choice]
+  }
+  duration()
+  for(const btn of main.querySelectorAll('[data-game]'))btn.onclick=()=>startPractice(false,btn.dataset.game)
+  if(!waiting)main.querySelector('#how').onclick=openGuide
   for(const [i,mascot] of main.querySelectorAll('.mascot').entries()){
     mascot.onclick=()=>{
       cue(i?'echo':'start')
@@ -155,7 +162,17 @@ function lobby(waiting) {
   for(const button of main.querySelectorAll('[data-n]')) button.onclick=()=>{
     choice=Number(button.dataset.n)
     localStorage.rounds=choice
+    duration()
     for(const b of main.querySelectorAll('[data-n]')) b.setAttribute('aria-pressed',b===button)
+  }
+  if(!waiting)main.querySelector('.choices').onkeydown=e=>{
+    const direction={ArrowLeft:-1,ArrowRight:1}[e.key]
+    if(!direction)return
+    e.preventDefault()
+    const buttons=[...e.currentTarget.children]
+    const next=buttons[(buttons.indexOf(e.target)+direction+buttons.length)%buttons.length]
+    next.focus()
+    next.click()
   }
   main.querySelector('#practice').onclick=()=>startPractice()
   if(!waiting){
@@ -187,13 +204,48 @@ function lobby(waiting) {
     timer=setInterval(update,500)
   }
   const play=main.querySelector('#play')
-  if(play)play.onclick=()=>post(waiting?'home':'join/'+choice)
+  if(play)play.onclick=async()=>{
+    play.disabled=true
+    await post(waiting?'home':'join/'+choice)
+    if(play.isConnected)play.disabled=false
+  }
 }
+const guide=document.querySelector('#guideBook')
+function openGuide(){
+  const picker=guide.querySelector('#guideGames')
+  const practiceButton=guide.querySelector('#guidePractice')
+  const fromLobby=!!main.querySelector('#private')
+  practiceButton.hidden=!fromLobby
+  picker.replaceChildren()
+  for(const [kind,[name,tip]] of Object.entries(games)){
+    const button=document.createElement('button')
+    button.innerHTML=badge(kind)
+    button.title=name
+    button.setAttribute('aria-label',name)
+    button.onclick=()=>{
+      for(const item of picker.children)item.setAttribute('aria-pressed',item===button)
+      guide.querySelector('#guideHint').innerHTML='<b>'+name+'</b>'+tip
+      practiceButton.textContent='Practice '+name
+      practiceButton.onclick=()=>{
+        guide.close()
+        document.querySelector('#settings').close()
+        if(main.querySelector('#private'))startPractice(false,kind)
+      }
+    }
+    picker.append(button)
+  }
+  picker.firstChild.click()
+  guide.showModal()
+  guide.querySelector('.sheetScroll').scrollTop=0
+}
+document.querySelector('#guideClose').onclick=()=>guide.close()
+document.querySelector('#openGuide').onclick=openGuide
 function render(s,keepClock=false) {
   const changed=state?.phase!==s.phase||state?.id!==s.id
+  if(changed&&!stopPractice)window.scrollTo(0,0)
   if(changed&&s.phase==='intro')cue('start')
   if(changed&&s.phase==='done'&&s.winner>=0)cue(s.winner===s.i?'win':'loss')
-  if(changed&&s.phase==='intro')document.querySelector('#settings').close()
+  if(changed&&s.phase==='intro'){guide.close();document.querySelector('#settings').close()}
   if(stopPractice){
     if(s.phase==='home'||s.phase==='queue'){state=s;return}
     stopPractice()
@@ -219,12 +271,13 @@ function render(s,keepClock=false) {
   const done=phase==='done'
   const title=done?(s.reason==='void'?'Match void':s.winner===-1?'Draw':s.winner===i?'You win!':'You lost'):
     ({paused:'Waiting for your rival',intro:'Meet your rival',prepare:games[b?.kind]?.[0],reveal:b?.kind==='sequence'?'Watch the order':'Remember the tiles',play:m?.score!=null?'Watching your rival':games[b?.kind]?.[0],recap:'Round complete'})[phase]
-  main.innerHTML=`<section class="match">
+  main.innerHTML=`<section class="match" data-phase="${phase}">
   <div class="scores"><div>You <strong>${s.total[i]}</strong></div>vs<div>${s.names[1-i]} <strong>${s.total[1-i]}</strong></div></div>
   <small>${s.private?'Private · ':s.rated===false?'Unrated · ':''}${done?'Match results':phase==='paused'?'Paused':s.round>s.length?'Tiebreak '+(s.round-s.length):s.round?'Round '+s.round+' / '+s.length+' · '+b.label:s.length+' rounds'}</small>
   ${s.warning?'<div class="warning">Play this round to avoid an inactivity loss.</div>':''}
-  <h2 aria-live="polite">${title}</h2><div id="content"></div></section>`
+  <h2 aria-live="polite">${phase==='play'&&!s.rival?badge(b.kind):''}${title}</h2><div id="content"></div></section>`
   const content=main.querySelector('#content')
+  if(phase==='intro')content.insertAdjacentHTML('beforebegin','<div class="versus" inert>'+arena+'</div>')
   social(s,post)
   if(done) {
     if(changed&&s.winner===i)celebrate()
@@ -254,6 +307,7 @@ function render(s,keepClock=false) {
     feedback.textContent='Give feedback'
     feedback.onclick=()=>{
       document.querySelector('#options').click()
+      document.querySelector('[data-pane="helpPrefs"]').click()
       const form=document.querySelector('#feedback')
       form.closest('details').open=true
       const message=form.querySelector('textarea')
