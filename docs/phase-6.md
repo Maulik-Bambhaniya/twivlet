@@ -63,6 +63,12 @@ Five fresh Chrome contexts at 390 × 844 with 80 ms simulated latency and 10/3 M
 
 Resource timing excludes open streams and background service worker installation. Confirm the full install size, interaction latency and startup on physical phones.
 
+## Phase 6.2 gameplay checks
+
+- Run `npm run smoke:boards` to replay server-generated views for both seats in all eight games. The test compares board contents, confirms that spectator input sends no moves and writes desktop and mobile screenshots to `test-results/boards/`. It uses a controlled clock and simulated transport.
+- Run `npm run smoke` and `npm run smoke:runner` for live two-browser checks including transport fallback, reconnect and spectating. Run `npm run smoke:practice` for touch, sound toggling, number keys, pause and retry.
+- During the friends test, check physical phone tap accuracy, sound timing and perceived latency on separate devices. Try a missed wave, consecutive repeated tiles, canceling a pair, and a reconnect after finishing first.
+
 ## Release decisions
 
 - **Friends** — collect feedback across all eight puzzles on phones and desktop. Reproduce timing or scoring disputes before expanding.

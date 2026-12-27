@@ -1,7 +1,6 @@
 import {games,labels,range,needle,neighbors,create,start,action,tickWave,visible,finishRound,botMove,draw,random} from '../shared/arcade.js'
 import {cue,celebrate} from './preferences.js'
 import {badge,icon} from './art.js'
-
 import {runnerUI} from './runner.js'
 
 let animation,stopRunner
@@ -15,15 +14,37 @@ function wire(mask,center){
   const paths=['M20 20V0','M20 20H40','M20 20V40','M20 20H0']
   return '<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="5" d="'+
     paths.filter((_,i)=>mask&(1<<i)).join(' ')+'"/><circle cx="20" cy="20" r="'+(center?9:4)+'" fill="currentColor"/>'+
-    (center?'<text x="20" y="25" fill="white" font-size="14" text-anchor="middle">'+center+'</text>':'')+'</svg>'
+    (center==='ϟ'?'<path fill="var(--sheet)" d="M21 12L14 21H19L18 28L26 18H21Z"/>':
+      center?'<circle cx="20" cy="20" r="5" fill="none" stroke="var(--sheet)" stroke-width="2.5"/>':'')+'</svg>'
+}
+// Keep a small snapshot because practice mutates a move in place and online
+// play replaces it. Only confirmed changes should produce result sounds.
+export function roundFeedback(){
+  let previous
+  return (b,m,phase)=>{
+    if(phase==='prepare'){previous=null;return}
+    const next={hits:m.hits.length,misses:m.misses.length,turns:m.turns,pos:m.pos,
+      first:m.first,step:b.step,phase,progress:m.progress}
+    const last=previous
+    previous=next
+    if(phase==='reveal'&&b.step!=null&&b.step!==last?.step)cue('sequence')
+    if(!last||phase!=='play'||last.phase!==phase)return
+    if(next.misses>last.misses)cue('wrong')
+    else if(next.hits>last.hits||next.progress>last.progress)cue(b.kind==='runner'?'shard':b.kind)
+    else if(next.first!==last.first||next.turns!==last.turns||next.pos!==last.pos)cue('tap')
+  }
 }
 function describe(b,m){
-  const mistakes=(b.errors+1-m.misses.length)+' tries left'
+  const left=b.errors+1-m.misses.length
+  const mistakes=left+(left===1?' try left':' tries left')
   switch(b.kind){
-    case 'fault':return 'Wave '+Math.min(b.count,m.wave+1)+' / '+b.count+' · '+(b.errors+1-m.misses.length)+' lives'
-    case 'runner':return m.hits.length+' / '+b.count+' shards · '+(b.errors+1-m.misses.length)+' lives'
-    case 'circuit':return m.progress+' / '+b.count+' powered · '+(b.budget-m.turns)+' turns left'
-    default:return (m.progress??m.hits.length)+' / '+b.count+' · '+mistakes
+    case 'fault':return 'Wave '+Math.min(b.count,m.wave+1)+' / '+b.count+' · '+left+(left===1?' life':' lives')
+    case 'runner':return m.hits.length+' / '+b.count+' shards · '+left+(left===1?' life':' lives')
+    case 'circuit':return m.progress+' / '+b.count+' powered · '+(b.budget-m.turns)+(b.budget-m.turns===1?' turn left':' turns left')
+    default:{
+      const unit={flash:'tiles',signal:'codes',echo:'pairs',sequence:'steps',lock:'locks'}[b.kind]
+      return (m.progress??m.hits.length)+' / '+b.count+' '+unit+' · '+mistakes
+    }
   }
 }
 export function boardUI(content,b,own,phase,pick,elapsed,rival){
@@ -32,14 +53,17 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   const w=b.width
   const active=!rival&&phase==='play'
   const act=n=>{
-    // Immediate neutral feedback only. Hits, misses and points come from the server.
+    if(!active||document.querySelector('dialog[open]'))return
+    if(moving&&!neighbors(w,m.pos).includes(n))return
+    if(b.kind==='circuit'&&(b.fixed.includes(n)||!m.tiles[n]||m.tiles[n]===15))return
+    if((b.kind==='signal'||b.kind==='flash')&&(m.hits.includes(n)||m.misses.includes(n)))return
+    if(b.kind==='echo'&&m.hits.includes(n))return
     const target=locked?content.querySelector('.lock.primary'):grid.children[n]
     if(target&&!document.documentElement.classList.contains('reduce')){
       target.animate([{outline:'3px solid #9371ff',outlineOffset:'-3px'},
         {outline:'3px solid transparent',outlineOffset:'-3px'}],{duration:180})
     }
     pick(n)
-    cue(b.kind)
   }
   const moving=m.pos!=null
   // The same container lasts for one board and one seat. Reuse its controls
@@ -65,13 +89,25 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
     return
   }
   if(b.kind==='runner'){
-    stopRunner=runnerUI(content,b,own,rival,elapsed,n=>{pick(n);cue(b.kind)})
+    stopRunner=runnerUI(content,b,own,rival,elapsed,pick)
     return
   }
   if(rival) add('div','watch','You +'+own.score+' pts · Live rival view')
-  const message=b.kind==='lock'&&m.at!=null?(m.good?'Hit! · ':'Miss · '):''
-  add('div','stats',message+describe(b,m))
-  if(!rival&&b.kind==='signal'){
+  const reveal=phase==='reveal'
+  const progress=b.kind==='fault'?m.wave:m.progress??m.hits.length
+  const label=reveal?(b.kind==='sequence'?'Watch step '+(b.step+1)+' of '+b.count:'Remember '+b.count+' tiles'):describe(b,m)
+  const stats=add('div','stats',label)
+  stats.setAttribute('aria-live','polite')
+  const meter=add('div','roundMeter','')
+  if(!meter.childElementCount){
+    meter.setAttribute('aria-hidden','true')
+    for(let i=0;i<b.count;i++)meter.append(document.createElement('i'))
+  }
+  for(const [i,part] of [...meter.children].entries()){
+    const lit=i<(reveal?(b.step==null?b.count:b.step+1):progress)
+    part.className=lit?(m.missedWaves?.includes(i)?'lost':'filled'):''
+  }
+  if(b.kind==='signal'){
     const targets=add('div','codes','')
     targets.replaceChildren()
     for(const code of b.find){
@@ -82,34 +118,39 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   }
   const locked=b.kind==='lock'
   let hand,bar
-  if(locked&&!rival){
-    const track=add('div','track','')
+  if(locked){
+    const track=add('div','track'+(rival?' rival':''),'')
     if(!track.firstChild)track.innerHTML='<div></div><i></i>'
     track.firstChild.style.left=(b.centers[m.progress]-b.band/2)+'%'
     track.firstChild.style.width=b.band+'%'
     hand=track.lastChild
-    const button=add('button','primary lock','Lock')
-    button.onclick=()=>act(0)
+    if(m.at!=null){
+      let mark=track.querySelector('b')
+      if(!mark){mark=document.createElement('b');track.append(mark)}
+      mark.style.left=needle(b,m.at)+'%'
+      mark.className=m.good?'onTarget':'offTarget'
+    }
+    const result=m.good?'Hit':'Miss'
+    add('div','timing',rival?(m.at==null?'Waiting for the first lock':result+' · Triangle marks the last attempt'):
+      m.at==null?'Aim for the center of the green band':m.good?'Hit! Follow the next band':'Miss · Try again in the green band')
+    if(!rival){
+      const button=add('button','primary lock','Lock')
+      button.onclick=()=>act(0)
+    }
   }
   if(b.kind==='fault'){
     bar=add('div','wave','')
     if(!bar.firstChild)bar.innerHTML='<i></i>'
   }
-  const grid=add('div','grid '+b.kind+(rival?' rival':''),'')
-  grid.style.setProperty('--w',w)
-  if(rival) grid.setAttribute('aria-label','Live rival board')
-  for(const n of range(locked?b.count:w*w)){
-    if(locked&&!rival) break
+  const grid=locked?null:add('div','grid '+b.kind+(rival?' rival':''),'')
+  if(grid)grid.style.setProperty('--w',w)
+  if(rival&&grid) grid.setAttribute('aria-label','Live rival board')
+  if(grid)for(const n of range(w*w)){
     const tile=grid.children[n]??document.createElement(rival?'div':'button')
     if(!tile.parentNode)tile.dataset.cell=n
     const hit=m.hits.includes(n),miss=m.misses.includes(n)
     let text='',cls='',label=''
-    if(rival){
-      const marked=m.pos!=null?m.pos===n:m.powered?.includes(n)||(locked?n<m.progress:hit)
-      cls=marked?'hit':miss?'miss':''
-      text=marked?'●':miss?'×':''
-      if((locked?m.progress-1:m.last)===n) cls+=' last'
-    }else if(moving){
+    if(moving){
       const danger=b.danger?.includes(n)
       cls=danger?'hazard':''
       text=danger?'▲':''
@@ -120,7 +161,13 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
       cls=(m.powered.includes(n)?'power ':'')+(b.fixed.includes(n)?'fixed':'')
       const symbol=n===0?'ϟ':b.outputs.includes(n)?'○':''
       label=(symbol==='ϟ'?'source ':symbol?'output ':'')+['up','right','down','left'].filter((_,i)=>v&(1<<i)).join(' ')
-      if(tile.mask!==v){tile.innerHTML=wire(v,symbol);tile.mask=v}
+      if(tile.mask!==v){
+        const turned=tile.mask!=null
+        tile.innerHTML=wire(v,symbol)
+        tile.mask=v
+        if(turned&&!document.documentElement.classList.contains('reduce'))
+          tile.firstChild.querySelector('path').animate([{transform:'rotate(-90deg)'},{transform:'rotate(0deg)'}],{duration:135})
+      }
     }else if(b.kind==='sequence'){
       cls=b.targets?.includes(n)?'lit':m.last===n?(m.good?'hit':'miss'):''
       text=String(n+1)
@@ -131,25 +178,48 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
       cls=b.targets?.includes(n)?'lit':hit?'hit':miss?'miss':''
       text=hit?'✓':miss?'×':''
     }
-    if((rival||b.kind!=='circuit')&&tile.textContent!==text)tile.textContent=text
+    if(rival&&m.last===n&&!moving)cls+=' last'
+    if(b.kind!=='circuit'&&tile.textContent!==text)tile.textContent=text
     if(tile.className!==cls)tile.className=cls
+    if(b.kind==='sequence'&&m.last===n){
+      const attempt=m.hits.length+m.misses.length
+      if(tile.attempt&&tile.attempt!==attempt&&!document.documentElement.classList.contains('reduce'))
+        tile.animate([{transform:'scale(.87)'},{transform:'scale(1)'}],{duration:150})
+      tile.attempt=attempt
+    }
     const description='Row '+(1+Math.floor(n/w))+' column '+(1+n%w)+' '+label+' '+text+' '+cls
     if(tile.getAttribute('aria-label')!==description)tile.setAttribute('aria-label',description)
-    if(!rival&&!tile.parentNode){
+    if(!rival){
       tile.disabled=!active
       tile.onclick=()=>act(n)
     }
     if(!tile.parentNode)grid.append(tile)
   }
-  if(locked) grid.style.setProperty('--w',b.count)
+  if(!locked&&!reveal){
+    const tip={
+      circuit:'Rotate clockwise · Dotted tiles are fixed',
+      echo:m.first==null?(m.wrong?.length?'Different codes · Try another pair':'Choose two matching codes'):'Find '+b.codes?.[m.first]+' again or tap it to cancel',
+      fault:b.danger?.includes(m.pos)?'Move off the stripes!':'Stay clear when the bar empties',
+      sequence:m.good===false?'Try that step again':'Repeat the pattern · Keys 1–9',
+      flash:'Pick the tiles you saw in any order',
+      signal:'Find the codes above in any order'
+    }[b.kind]
+    if(!rival&&tip)add('div','playTip',tip)
+  }
   if(active) document.onkeydown=e=>{
     if(document.querySelector('dialog[open]')||e.altKey||e.metaKey||e.ctrlKey) return
-    if(locked&&e.code==='Space'){
+    if(b.kind==='sequence'&&/^[1-9]$/.test(e.key)){
+      e.preventDefault()
+      if(!e.repeat)act(Number(e.key)-1)
+      return
+    }
+    if(locked&&e.code==='Space'&&!e.target.closest?.('button:not(.lock)')){
       e.preventDefault()
       if(!e.repeat) act(0)
       return
     }
-    const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-w,ArrowDown:w}[e.key]
+    const step={ArrowRight:1,ArrowLeft:-1,ArrowUp:-w,ArrowDown:w}[e.key]||
+      (moving&&{d:1,a:-1,w:-w,s:w}[e.key.toLowerCase()])
     if(!step||locked) return
     e.preventDefault()
     const from=moving?m.pos:Number(document.activeElement?.dataset.cell??0)
@@ -178,13 +248,13 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
     if(b.interval&&phase==='reveal'&&t>=(b.step+.78)*b.interval) grid.querySelector('.lit')?.classList.remove('lit')
     if(t<(phase==='reveal'?b.preview:b.time)) animation=requestAnimationFrame(animate)
   }
-  if(hand||bar||b.interval) animate()
+  if(hand||bar||b.interval&&reveal) animate()
 }
 
 export function practice(main,home,botDefault=false,device='local',initialGame=''){
   const deck=[]
   let b,me,bot,phase,begin,paused,frame,loop,nextBot,round=1,total=0,other=0
-  let kind,level,rounds,versus,demo
+  let kind,level,rounds,versus,demo,feedback
   const now=()=>performance.now()
   const elapsed=()=>Math.floor((paused??now())-begin)
   const bestKey=()=> [device,versus?'bot':'solo',b.kind,b.level].join('.')
@@ -226,6 +296,7 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
     paused=null
     b=create(retry?b.kind:kind||draw(deck,b?.kind),retry?b.level:level===''?random(4):Number(level))
     me=start(b)
+    feedback=roundFeedback()
     bot=versus?start(b):null
     phase='prepare'
     begin=now()
@@ -280,14 +351,20 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
       if(me.success)celebrate()
       return
     }
-    if(bot) area.innerHTML='<div class="bot">Local bot · '+(bot.score!==null?bot.score+' pts':describe(b,bot))+'</div>'
+    if(bot) area.innerHTML='<div class="bot"></div>'
     if(demo&&phase==='play') area.innerHTML='<div class="bot">Follow the gold outline.</div>'
-    boardUI(area,visible(b,phase,elapsed()),me,phase,n=>{
+    drawPractice(area)
+    if(focus!=null) area.querySelector('[data-cell="'+focus+'"]')?.focus({preventScroll:true})
+  }
+  function drawPractice(area){
+    if(bot)area.querySelector('.bot').textContent='Local bot · '+(bot.score!==null?bot.score+' pts':describe(b,bot))
+    const board=visible(b,phase,elapsed())
+    feedback(board,me,phase)
+    boardUI(area,board,me,phase,n=>{
       const t=elapsed()
       if(phase==='play') tickWave(b,me,t)
-      if(phase==='play'&&action(b,me,n,t)){update();if(phase!=='done') render()}
+      if(phase==='play'&&action(b,me,n,t)){frame='';update()}
     },elapsed,me.score!==null?bot:null)
-    if(focus!=null) area.querySelector('[data-cell="'+focus+'"]')?.focus({preventScroll:true})
   }
   function update(){
     if(paused!=null||phase==='done') return
@@ -313,16 +390,24 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
         }else if(n!=null&&action(b,bot,n,t)) nextBot=t+(b.kind==='lock'?220:350+random(260))
       }
       if(me.score!==null&&(!bot||bot.score!==null)){phase='done';render();return}
-      if(demo){
-        const n=botMove(b,me,t)
-        const next=n==null?null:main.querySelector(b.kind==='lock'?'.lock.primary':'[data-cell="'+n+'"]')
-        const last=main.querySelector('.hint')
-        if(last!==next){last?.classList.remove('hint');next?.classList.add('hint')}
-      }
     }
     const view=visible(b,phase,t)
-    const key=[phase,view.step,view.impact,view.danger?.length,bot?.last,bot?.progress,bot?.turns,bot?.score,me.score,me.travelling,me.misses.length,bot?.travelling,bot?.misses.length].join('/')
-    if(frame!==key){frame=key;render()}
+    const key=[phase,view.step,view.impact,view.danger?.length,bot?.last,bot?.progress,bot?.turns,bot?.at,bot?.first,bot?.score,me.score,me.travelling,me.misses.length,bot?.travelling,bot?.misses.length].join('/')
+    if(frame!==key){
+      frame=key
+      const area=main.querySelector('#playarea')
+      // Reuse tiles and keyboard focus until changing phase or switching seats.
+      const watching=area.querySelector('.watch')!==null
+      if(phase==='play'&&watching===(me.score!==null))drawPractice(area)
+      else if(phase!=='prepare')render()
+    }
+    if(demo&&phase==='play'){
+      let n=botMove(b,me,t)
+      if(b.kind==='echo'&&n===-1)n=me.first
+      const next=n==null?null:main.querySelector(b.kind==='lock'?'.lock.primary':'[data-cell="'+n+'"]')
+      const last=main.querySelector('.hint')
+      if(last!==next){last?.classList.remove('hint');next?.classList.add('hint')}
+    }
   }
   menu()
   return stop

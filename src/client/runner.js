@@ -72,8 +72,8 @@ export function runnerUI(content,b,own,rival,elapsed,pick){
     shield.style.visibility=protectedNow?'visible':'hidden'
     shield.setAttribute('stroke-dasharray',(m.pos===0?114:Math.max(0,114*remaining/shelterMs))+' 115')
     const hit=m.damage&&t-m.damage.at<1150
-    const status=hit?m.damage.cause+' hit · Back at IN · Shards kept':
-      unlocked?'All shards collected · Reach OUT':m.pos===0?'Safe at IN · Collect every gold shard':
+    const status=hit?m.damage.cause+' hit · '+(m.pos===0?'Back at IN · ':'')+'Shards kept':
+      unlocked?'All shards collected · Reach OUT':m.pos===0&&!m.travelling?'Safe at IN · Collect every gold shard':
       protectedNow?'Beam shield active · Avoid patrols':'Exposed · Dodge red beams and patrols'
     if(note.textContent!==status){
       note.textContent=status

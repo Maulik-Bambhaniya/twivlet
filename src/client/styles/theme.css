@@ -66,7 +66,7 @@ body:not(:has(.lobby #private)) :is(#update,#bulletin){display:none}
 .grid .goal{background:#ffde6b}
 .grid .gem{color:#15503f}
 .track div{border-inline:3px dashed #155e4a}
-[data-theme=dark] .grid button:not(.lit,.hit,.miss,.power,.hazard,.gem,.goal,.player),[data-theme=dark] .rival>div:not(.hit,.miss){background:#42375f;color:#f2edff;border-color:#766891}
+[data-theme=dark] .grid :is(button,div):not(.lit,.hit,.miss,.power,.hazard,.gem,.goal,.player){background:#42375f;color:#f2edff;border-color:#766891}
 [data-theme=dark] .circuit .fixed:after{background:#eab950}
 [data-hand=left] .pad{justify-content:flex-start}
 [data-hand=right] .pad{justify-content:flex-end}

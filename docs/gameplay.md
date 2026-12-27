@@ -5,19 +5,21 @@ Choose Practice to select a game or shuffle, choose a difficulty, then play solo
 | Game | Controls |
 |---|---|
 | Flash Memory | Recall the purple squares in any order. |
-| Pulse Sequence | Replay the flashes in order. Repeats count. |
+| Pulse Sequence | Replay the flashes in order with taps or keys 1–9. Press again for repeated tiles. A mistake leaves you on the same step. |
 | Signal Hunt | Find the listed codes. |
-| Echo Match | Pick identical pairs among the decoys. |
-| Fault Zone | Move off striped squares before the bar empties. |
+| Echo Match | Pick identical pairs among the decoys. Tap your first choice again to cancel without losing a try. |
+| Fault Zone | Use WASD, arrows or adjacent tiles to leave striped squares before the bar empties. |
 | Pulse Runner | Use WASD, arrows or linked nodes to collect gold shards and unlock OUT. Crossed nodes block movement. |
 | Circuit Shift | Rotate wires clockwise to power the rings from the bolt. Tiles with bolts in the corner are fixed. |
-| Phase Lock | Tap Lock or press Space while the needle is inside the green band. |
+| Phase Lock | Tap Lock or press Space while the needle is inside the green band. The lower triangle marks your last attempt. |
 
 Use touch or click on a tile. On a keyboard, move focus with arrows and press Enter. For movement games the arrows move directly, and you can also use the on-screen arrows or tap a neighboring square.
 
 In Pulse Runner, IN is safe. The shrinking ring on landing protects you from beams for 0.85 seconds. Red patrols can still catch you. A hit costs a life and returns you to IN with your shards intact. After reaching OUT with every shard or losing all three lives, you can watch the rival’s packet, route, hazards and remaining lives in real time.
 
-After finishing or running out of guesses, watch the rival’s board live. The pointer marks the latest selection. Unpicked answers stay hidden. Exit or the Twivlet logo opens a confirmation showing the RP cost. Escape or Keep playing dismisses it. Leaving before the first playable round voids the match. Later exits concede the match and use the same penalties as a disconnect.
+After finishing or running out of guesses, watch the rival’s board live. The pointer marks the latest tile selection. Movement games show the player and hazards. Circuit Shift shows actual wire rotations and Phase Lock shows the moving needle. Watching is read-only. Hidden solutions and future waves stay private.
+
+Exit or the Twivlet logo opens a confirmation showing the RP cost. Escape or Keep playing dismisses it. Leaving before the first playable round voids the match. Later exits concede the match and use the same penalties as a disconnect.
 
 For phone testing on a trusted home network, start with `node server.js 192.168.1.5` using the PC’s current private IPv4 address. Open the second printed URL on the phone while connected to the same router. The PC can keep using the first URL. The second listener accepts clients from the adapter’s IPv4 subnet. Anyone on that subnet can join. This uses plain HTTP. Stop with Ctrl+C when finished.
 

@@ -45,7 +45,8 @@ dialog form,.watch{display:flex;align-items:center;justify-content:space-between
 #confirm{background:#ad2941;color:white;border:none}
 .watch{justify-content:center;gap:12px;margin:14px 0;font-size:14px}
 .watch span{background:#ffe2c5;color:#532b14;border-radius:16px;padding:6px 10px}
-.rival>div{display:grid;place-items:center;aspect-ratio:1;background:#e4daf8;border-radius:18%;font-weight:800;font-size:22px;position:relative}
+.grid.rival>div{display:grid;place-items:center;aspect-ratio:1;min-width:0;border-radius:18%;font-weight:800;font-size:22px;position:relative}
+:where(.grid.rival)>div{background:#e4daf8}
 .rival .last{outline:3px solid #271b40}
 .last::after{content:"";position:absolute;bottom:4%;right:4%;width:30%;height:35%;background:#271b40;clip-path:polygon(0 0,100% 58%,58% 63%,32% 100%)}
 @media(prefers-reduced-motion:no-preference){.last::after{animation:tap .26s ease-out}}

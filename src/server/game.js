@@ -209,8 +209,9 @@ export class Match {
           Object.assign(state.rival,{from,at,hops,trail,damage,travelling})
         }
         if(this.board.kind!=='flash'){
-          const {pos,powered,progress,turns,wave,first}=this.moves[1-i]
-          Object.assign(state.rival,{pos,powered,progress,turns,wave,first})
+          // Only visible action results. Solutions and future waves stay server-side.
+          const {pos,powered,progress,turns,wave,first,tiles,wrong,good,at,missedWaves}=this.moves[1-i]
+          Object.assign(state.rival,{pos,powered,progress,turns,wave,first,tiles,wrong,good,at,missedWaves})
         }
       }
     }

@@ -4,7 +4,7 @@ export const games={
   fault:['Fault Zone','Move the dot one square at a time. Stay off striped tiles when the wave hits.'],
   circuit:['Circuit Shift','Tap to rotate wires clockwise. Connect the lightning bolt to every ring. Bolted tiles are fixed.'],
   signal:['Signal Hunt','Find each listed code on the board. Choose them in any order.'],
-  echo:['Echo Match','Select two identical codes to pair them. Ignore codes that appear only once.'],
+  echo:['Echo Match','Pair identical codes. Tap your first choice again to cancel. Ignore single codes.'],
   runner:['Pulse Runner','Follow the wires. Collect every gold shard, then reach OUT. Dodge beams and patrols. Crossed nodes are blocked.'],
   sequence:['Pulse Sequence','Watch the flashes, then repeat them in order. A tile can flash more than once.'],
   lock:['Phase Lock','Press Lock or Space when the needle is in the green band. Aim for the center.']
@@ -141,7 +141,7 @@ export function create(kind,l){
 export function start(b){
   const m={hits:[],misses:[],score:null,progress:0}
   if(b.kind==='circuit') Object.assign(m,{tiles:[...b.tiles],powered:connected(b.width,b.tiles),turns:0})
-  if(b.kind==='fault') Object.assign(m,{pos:12,wave:0})
+  if(b.kind==='fault') Object.assign(m,{pos:12,wave:0,missedWaves:[]})
   if(b.kind==='runner') Object.assign(m,pulseStart())
   if(b.kind==='lock') m.precision=0
   return m
@@ -174,7 +174,7 @@ export function tickWave(b,m,elapsed){
   const before=m.wave
   while(m.wave<b.count && elapsed>=Math.round((m.wave+1)*b.time/b.count)){
     const hit=b.waves[m.wave].includes(m.pos)
-    if(hit) m.misses.push(m.pos)
+    if(hit){m.misses.push(m.pos);m.missedWaves.push(m.wave)}
     else m.hits.push(m.pos)
     m.damaged=hit
     m.wave++
@@ -195,9 +195,10 @@ export function action(b,m,n,elapsed){
       m.progress=m.hits.length
       break
     case 'echo':
-      if(m.hits.includes(n)||m.first===n) return false
+      if(m.hits.includes(n)) return false
       m.wrong=[]
-      if(m.first==null) m.first=n
+      if(m.first===n)m.first=null
+      else if(m.first==null) m.first=n
       else {
         if(b.codes[m.first]===b.codes[n]) m.hits.push(m.first,n)
         else {m.wrong=[m.first,n];m.misses.push(n)}
@@ -224,7 +225,7 @@ export function action(b,m,n,elapsed){
       m.progress=b.outputs.filter(k=>m.powered.includes(k)).length
       break
     case 'lock':{
-      if(m.at!=null&&elapsed-m.at<180) return false
+      if(n!==0||m.at!=null&&elapsed-m.at<180) return false
       m.at=elapsed
       const error=Math.abs(needle(b,elapsed)-b.centers[m.progress])/(b.band/2)
       m.good=error<=1

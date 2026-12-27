@@ -123,13 +123,59 @@ dialog::backdrop{background:#1b103c80;backdrop-filter:blur(5px)}
 .guide .badge{display:grid;width:94px;height:94px;border-radius:24px;margin:0 auto 20px;transform:rotate(-6deg)}
 .match .stats{font-weight:800;color:var(--sub);margin:7px auto 12px}
 .grid:not(.lock){background:var(--sheet);padding:8px;border-radius:22px;box-shadow:0 3px 0 var(--line),0 10px 30px var(--shade);border:1px solid var(--line)}
-.grid button,.rival>div{box-shadow:inset 0 -3px #20154817;font-weight:900}
+.grid button,.grid.rival>div{box-shadow:inset 0 -3px #20154817;font-weight:900;touch-action:manipulation}
+.grid.rival>div{pointer-events:none}
+.grid.rival .last{outline-offset:-3px;z-index:1}
+.grid.rival .last:after{width:15px;height:17px;background:var(--focus)}
+.grid.circuit .fixed.last:after{clip-path:none;width:12%;height:12%}
+.grid.circuit svg path{transform-origin:center}
+.grid.circuit .power svg{--sheet:white}
+.grid.circuit.rival>div{border-radius:10%}
+:root[data-theme=light] .grid.circuit.rival>div:not(.power){color:#62577d}
+.grid.circuit.rival .power{color:#095b47}
+.grid.rival .hit.last:after{background:#fff}
+.grid.rival .miss.last:after{background:#49202b}
+.grid.rival.fault .player{font-size:34px}
+.grid.fault .player{line-height:1}
+.grid.fault .hazard:not(.player){font-size:clamp(14px,4dvh,22px)}
+.roundMeter{display:flex;gap:4px;width:min(74%,290px);margin:0 auto 13px}
+.roundMeter i{height:6px;flex:1;border-radius:6px;background:var(--line)}
+.roundMeter .filled{background:var(--purple)}
+.roundMeter .lost{background:var(--danger)}
+.playTip,.timing{font-size:14px;color:var(--sub);font-weight:800;margin:12px auto 6px}
+.track b{position:absolute;bottom:0;width:15px;height:12px;transform:translateX(-50%);clip-path:polygon(50% 0,100% 100%,0 100%);background:#281d42}
+.track b.offTarget{background:#b31241}
+.track.rival{pointer-events:none}
+.track i:after{content:"";position:absolute;left:-7px;top:0;width:14px;height:12px;background:#271b40;clip-path:polygon(0 0,100% 0,50% 100%)}
+.match .track{margin:26px auto 16px}
+.match .timing{margin:12px auto 18px;font-weight:850;color:var(--ink)}
+.match button.lock{touch-action:manipulation}
+.match .codes s{opacity:.65;background:var(--soft);color:var(--sub)}
+.match .codes{row-gap:4px}
+.match .grid .hit:not(.last){box-shadow:inset 0 -4px #32158c66}
+.grid.flash .lit:after{content:"";display:block;margin:auto;width:23%;aspect-ratio:1;background:white;transform:rotate(45deg);border-radius:20%}
+@media(prefers-reduced-motion:no-preference){
+  .roundMeter .filled{animation:segment .18s ease-out}
+  .grid:not(.sequence) :is(.hit,.miss){animation:confirmPick .16s ease-out}
+  .grid.fault .player.hazard{animation:warningRing .54s ease-in-out infinite alternate}
+}
+@keyframes segment{from{transform:scaleY(1.8)}}
+@keyframes confirmPick{from{transform:scale(.94)}}
+@keyframes warningRing{to{box-shadow:inset 0 0 0 4px #b12a40}}
+@media(max-height:760px){
+  .match:has(.roundMeter) h2{margin:6px auto}
+  .match .stats{margin:5px auto}
+  .roundMeter{margin-bottom:8px}
+  .playTip{font-size:12px;margin:8px auto 4px}
+  .match .codes{margin:7px auto}
+}
 .grid .hint:not(.fixed){outline-offset:-4px}
 .grid.signal,.grid.echo{container-type:inline-size}
-.grid.signal button,.grid.echo button{font:700 clamp(10px,calc((100cqw / var(--w) - 8px) / 3.5),17px) Consolas,monospace;letter-spacing:-.035em}
-.grid.sequence button{font-size:clamp(24px,5dvh,40px)}
+.grid:is(.signal,.echo)>:is(button,div){font:700 clamp(10px,calc((100cqw / var(--w) - 8px) / 3.5),17px) Consolas,monospace;letter-spacing:-.035em}
+.grid.sequence>:is(button,div){font-size:clamp(24px,5dvh,40px)}
 .codes>*{font-size:15px;padding:5px 8px;background:var(--warm);color:var(--warmInk)}
 .watch{font-weight:900;color:var(--purple);margin:8px}
+.match .watch:before{content:"";display:inline-block;width:8px;height:8px;background:currentColor;border-radius:50%;margin:0 7px 1px 0}
 .pad button{box-shadow:0 3px var(--line);font-weight:900}
 .track{border:2px solid var(--ink);box-shadow:0 4px var(--line);background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),#38236130 calc(5% - 1px) 5%),#eee8fa}
 .track div:after{position:absolute;content:"";height:100%;width:2px;left:50%;background:#13684a}

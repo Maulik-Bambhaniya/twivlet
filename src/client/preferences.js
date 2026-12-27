@@ -56,7 +56,8 @@ function chord(notes,step=.085,level=.65){
 }
 export function cue(kind){
   const notes={flash:[587],sequence:[440],signal:[698],echo:[523,784],fault:[294],circuit:[659,880],runner:[392],lock:[784,988],
-    wrong:[220,165],win:[392,494,587,784],loss:[392,330,294],start:[392,494,587],select:[523]}
+    tap:[350],shard:[880,1175],wrong:[220,165],win:[392,494,587,784],loss:[392,330,294],start:[392,494,587],select:[523]}
+  if(kind==='tap')return chord(notes.tap,.04,.25)
   chord(notes[kind]??notes.select)
 }
 export function celebrate(){

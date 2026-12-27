@@ -22,9 +22,10 @@
     "smoke:practice": "node tests/smoke/practice.js",
     "smoke:rooms": "node tests/smoke/rooms.js",
     "smoke:runner": "node tests/smoke/runner.js",
+    "smoke:boards": "node tests/smoke/boards.js",
     "smoke:profiles": "node tests/smoke/profiles.js",
     "smoke:settings": "node tests/smoke/settings.js",
-    "smoke:all": "npm run smoke && npm run smoke:practice && npm run smoke:rooms && npm run smoke:runner && npm run smoke:profiles && npm run smoke:settings"
+    "smoke:all": "npm run smoke && npm run smoke:practice && npm run smoke:rooms && npm run smoke:runner && npm run smoke:boards && npm run smoke:profiles && npm run smoke:settings"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1"

@@ -13,6 +13,14 @@ try{
   p.on('pageerror',e=>errors.push(e.message))
   p.setDefaultTimeout(4000)
   await p.clock.install()
+  await p.addInitScript(()=>{
+    window.toneCount=0
+    const make=AudioContext.prototype.createOscillator
+    AudioContext.prototype.createOscillator=function(){
+      window.toneCount++
+      return make.call(this)
+    }
+  })
   await p.goto(url)
   await p.tap('#practice')
   for(const kind in games){
@@ -31,7 +39,28 @@ try{
     console.log(kind,layout)
     assert.ok(layout[0]<=360)
     if(kind==='fault'||kind==='lock') await p.clock.runFor(900)
-    if(kind==='lock') await p.keyboard.press('Space')
+    if(kind==='echo'){
+      const first=p.locator('.grid button').first()
+      await first.tap()
+      assert.equal(await p.locator('.grid .lit').count(),1)
+      await p.tap('#sound')
+      const before=await p.evaluate(()=>window.toneCount)
+      await first.tap()
+      assert.equal(await p.locator('.grid .lit').count(),0)
+      assert.equal(await p.evaluate(()=>window.toneCount),before)
+      await p.tap('#sound')
+      await first.tap()
+      assert.ok(await p.evaluate(()=>window.toneCount)>before)
+    }
+    else if(kind==='sequence'){
+      const next=await p.textContent('.grid .hint')
+      await p.keyboard.press(next)
+      assert.equal(await p.locator('.roundMeter .filled').count(),1)
+    }
+    else if(kind==='lock'){
+      await p.keyboard.press('Space')
+      assert.equal(await p.locator('.track b').count(),1)
+    }
     else if(kind==='fault'||kind==='runner') await p.tap('.pad button:enabled')
     else await p.tap('.hint')
     await p.tap('#retry')

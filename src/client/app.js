@@ -1,5 +1,5 @@
 import {games} from '../shared/arcade.js'
-import {boardUI,clearPlay,practice} from './play.js'
+import {boardUI,clearPlay,practice,roundFeedback} from './play.js'
 import {config,toast,privateMenu,setProfile,party,social} from './social.js'
 import {icon,badge} from './art.js'
 import {arena} from './arena.js'
@@ -270,12 +270,12 @@ function render(s,keepClock=false) {
   const {i,phase,board:b,me:m}=s
   const done=phase==='done'
   const title=done?(s.reason==='void'?'Match void':s.winner===-1?'Draw':s.winner===i?'You win!':'You lost'):
-    ({paused:'Waiting for your rival',intro:'Meet your rival',prepare:games[b?.kind]?.[0],reveal:b?.kind==='sequence'?'Watch the order':'Remember the tiles',play:m?.score!=null?'Watching your rival':games[b?.kind]?.[0],recap:'Round complete'})[phase]
+    ({paused:'Waiting for your rival',intro:'Meet your rival',prepare:games[b?.kind]?.[0],reveal:b?.kind==='sequence'?'Watch the order':'Remember the tiles',play:games[b?.kind]?.[0],recap:'Round complete'})[phase]
   main.innerHTML=`<section class="match" data-phase="${phase}">
   <div class="scores"><div>You <strong>${s.total[i]}</strong></div>vs<div>${s.names[1-i]} <strong>${s.total[1-i]}</strong></div></div>
   <small>${s.private?'Private · ':s.rated===false?'Unrated · ':''}${done?'Match results':phase==='paused'?'Paused':s.round>s.length?'Tiebreak '+(s.round-s.length):s.round?'Round '+s.round+' / '+s.length+' · '+b.label:s.length+' rounds'}</small>
   ${s.warning?'<div class="warning">Play this round to avoid an inactivity loss.</div>':''}
-  <h2 aria-live="polite">${phase==='play'&&!s.rival?badge(b.kind):''}${title}</h2><div id="content"></div></section>`
+  <h2 aria-live="polite">${phase==='play'?badge(b.kind):''}${title}</h2><div id="content"></div></section>`
   const content=main.querySelector('#content')
   if(phase==='intro')content.insertAdjacentHTML('beforebegin','<div class="versus" inert>'+arena+'</div>')
   social(s,post)
@@ -349,7 +349,11 @@ function render(s,keepClock=false) {
   drawBoard(s)
   if(phase==='play'&&focus!==undefined) content.querySelector('[data-cell="'+focus+'"]')?.focus({preventScroll:true})
 }
+let feedback,feedbackRound
 function drawBoard(s){
+  const round=s.id+'/'+s.round
+  if(feedbackRound!==round){feedbackRound=round;feedback=roundFeedback()}
+  feedback(s.board,s.me,s.phase)
   const duration=s.phase==='reveal'?s.board.preview:s.board.time
   boardUI(main.querySelector('#content'),s.board,s.me,s.phase,n=>pick(s.id,s.round,n),
     ()=>duration+performance.now()+offset-s.end,s.rival)
