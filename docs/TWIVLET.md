@@ -49,7 +49,7 @@ Initial tuning below is in Easy / Medium / Hard / Very Hard order. Times in seco
 | Signal Hunt | Select 2/3/5/7 hidden strings of length 3/4/5/6. Allow 4/3/2/1 errors. | 15/20/25/30 |
 | Echo Match | Match 4/6/9/12 pairs on square grids of width 4/5/6/7. Tokens 2/3/4/5 characters. Allow 4/3/2/2 errors. | 15/20/30/40 |
 | Fault Zone | Dodge 5/8/12/15 waves. Warning 1.8/1.5/1.2/0.9. Lives 3/3/2/2. | Approx. 12/16/20/24 |
-| Pulse Runner | Collect 1/2/3/4 items and reach exit, avoiding 1/2/3/4 hazards. Lives 3/3/2/2. | 15/20/30/40 |
+| Pulse Runner | Collect 2/3/4/5 shards and reach OUT. Dodge sweeping beams and 0/1/2/2 patrols. Three lives with shards kept on respawn. | 30/38/45/55 |
 | Circuit Shift | Rotate tiles to power 1/1/2/3 outputs on grids of width 3/4/5/6 with 0/2/4/6 fixed tiles. Use a solvable move budget. | 15/20/30/40 |
 | Flash Memory | Recall 4/7/10/13 tiles on grids of width 4/5/6/7. Reveal 4/3.5/3/2.5. Allow 3/2/2/1 errors. | 10/12/15/18 |
 | Pulse Sequence | Repeat 4/6/8/10 steps at flash intervals 0.8/0.65/0.5/0.4. Allow 2/2/1/1 errors. | 8/12/15/18 |

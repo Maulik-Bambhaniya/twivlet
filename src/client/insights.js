@@ -1,4 +1,5 @@
-import {config,icons,toast} from './social.js'
+import {icons} from './avatars.js'
+import {config,toast} from './social.js'
 import {games,labels} from '../shared/arcade.js'
 import {signed,tiers} from '../shared/rank.js'
 import {badge} from './art.js'

@@ -9,11 +9,13 @@ Choose Practice to select a game or shuffle, choose a difficulty, then play solo
 | Signal Hunt | Find the listed codes. |
 | Echo Match | Pick identical pairs among the decoys. |
 | Fault Zone | Move off striped squares before the bar empties. |
-| Pulse Runner | Collect every diamond and reach the flag. Avoid spikes. |
+| Pulse Runner | Use WASD, arrows or linked nodes to collect gold shards and unlock OUT. Crossed nodes block movement. |
 | Circuit Shift | Rotate wires clockwise to power the rings from the bolt. Tiles with bolts in the corner are fixed. |
 | Phase Lock | Tap Lock or press Space while the needle is inside the green band. |
 
 Use touch or click on a tile. On a keyboard, move focus with arrows and press Enter. For movement games the arrows move directly, and you can also use the on-screen arrows or tap a neighboring square.
+
+In Pulse Runner, IN is safe. The shrinking ring on landing protects you from beams for 0.85 seconds. Red patrols can still catch you. A hit costs a life and returns you to IN with your shards intact. After reaching OUT with every shard or losing all three lives, you can watch the rival’s packet, route, hazards and remaining lives in real time.
 
 After finishing or running out of guesses, watch the rival’s board live. The pointer marks the latest selection. Unpicked answers stay hidden. Exit or the Twivlet logo opens a confirmation showing the RP cost. Escape or Keep playing dismisses it. Leaving before the first playable round voids the match. Later exits concede the match and use the same penalties as a disconnect.
 

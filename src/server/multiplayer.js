@@ -50,6 +50,13 @@ export function multiplayer(db,guest,lastResult,save,ops){
     }
     if(delta)event(id,'move',delta)
   }
+  // A landing or hit only affects the runner and anyone watching their board.
+  function runnerMoves(room,actor){
+    for(const i of [0,1]){
+      const watching=room.moves[i].score!==null
+      if(i===actor||room.runnerUpdates[i]||watching&&(actor===1-i||room.runnerUpdates[1-i]))move(room,i)
+    }
+  }
   function send(id){
     if(!streams.has(id))return
     const {name,rp,avatar,muted,registered,prompted}=guest(id)
@@ -206,7 +213,8 @@ export function multiplayer(db,guest,lastResult,save,ops){
         else send(id)
       }else if(action==='pick'){
         const accepted=room.pick(i,+r,+c,now)
-        if(changed||accepted&&room.phase!=='play')publish(room)
+        if(changed&&room.phase==='play'&&room.runnerUpdates?.some(Boolean))runnerMoves(room,accepted?i:null)
+        else if(changed||accepted&&room.phase!=='play')publish(room)
         else if(accepted){
           move(room,i)
           if(room.moves[1-i].score!==null)move(room,1-i)
@@ -301,7 +309,10 @@ export function multiplayer(db,guest,lastResult,save,ops){
   }
   setInterval(()=>{
     const now=Date.now()
-    for(const room of new Set(rooms.values()))if(room.advance(now))publish(room)
+    for(const room of new Set(rooms.values()))if(room.advance(now)){
+      if(room.phase==='play'&&room.runnerUpdates?.some(Boolean))runnerMoves(room)
+      else publish(room)
+    }
   },25)
   setInterval(()=>{
     if(queue.size>1)search()

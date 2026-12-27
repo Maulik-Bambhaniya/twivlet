@@ -68,10 +68,25 @@ dialog::backdrop{background:#1b103c80;backdrop-filter:blur(5px)}
 #settings{padding-top:0}
 #settings summary{border-top:1px solid var(--line)}
 #settings #fullscreen{margin-bottom:14px}
-#panel .avatars{width:100%;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.animal{width:1.55em;height:1.55em;vertical-align:middle;pointer-events:none}
+#profile .animal{margin:-3px 1px 0 0}
+#insights .avatar .animal{width:85%;height:85%}
+#insights .podium .animal{width:42px;height:42px}
+#panel:has(#rename){width:min(94vw,488px)}
+#panel:has(#rename) h2{margin:4px 0 15px}
+.profilePreview{display:flex;align-items:center;gap:14px;margin:0 0 12px;font-size:14px;color:var(--sub);overflow-wrap:anywhere}
+.profilePreview strong{font-size:18px;color:var(--ink)}
+#portrait{display:grid;place-items:center;border-radius:21px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line);flex:none;width:66px;height:66px}
+#portrait .animal{width:56px;height:56px}
+.avatarLabel{display:flex;justify-content:space-between;font-size:14px;font-weight:850;margin:10px 0 7px}
+#panel .avatars{width:100%;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:0}
 #panel #rename{display:block}
 #panel #rename label{display:block;font-size:14px;font-weight:850;margin:12px 0 5px}
-#panel .avatars button{min-height:39px}
+#panel .avatars button{display:grid;place-items:center;min-height:39px;height:auto;aspect-ratio:1;padding:2px;position:relative;border-radius:14px;box-shadow:none;background:var(--bg);-webkit-tap-highlight-color:transparent}
+#panel .avatars .animal{width:100%;height:auto}
+#panel .avatars button:is(:hover,[aria-pressed=true]){background:var(--soft);border-color:var(--purple)}
+#panel .avatars button[aria-pressed=true]{box-shadow:0 0 0 1px var(--purple)}
+#panel .avatars button[aria-pressed=true]:after{content:"✓";position:absolute;right:-4px;bottom:-4px;background:var(--purple);color:var(--sheet);border-radius:50%;width:16px;line-height:16px;font-size:12px;font-weight:1000}
 #panel #close,#insights #closeStats{height:40px;width:40px;background:var(--soft);border-radius:50%;box-shadow:none}
 #panel #rename input{margin-bottom:5px}
 #panel #mute,#panel #seeStats{width:100%}
@@ -198,8 +213,7 @@ dialog::backdrop{background:#1b103c80;backdrop-filter:blur(5px)}
   .party .invite img{float:none;display:block;margin:8px auto 14px;width:112px;height:112px}
   .party .invite h2{margin-bottom:4px}
   #panel .avatars{grid-template-columns:repeat(6,minmax(0,1fr))}
-  #panel .avatars button{height:41px;font-size:20px}
-  #panel .avatars button[aria-pressed=true]{background:var(--soft)}
+  #panel .avatars button{min-height:0;border-radius:11px}
   #panel #rename{margin-top:6px}
   #panel #rename .primary{margin:12px 0}
   #panel #nickname,#panel #code,#settings select,#settings textarea{font-size:16px}
@@ -303,3 +317,55 @@ dialog::backdrop{background:#1b103c80;backdrop-filter:blur(5px)}
   .lobby aside{width:100%}
 }
 @media(prefers-reduced-motion:reduce){.mascot:hover{transform:none}}
+@media(min-width:390px){
+  #panel .avatars{grid-template-columns:repeat(8,minmax(0,1fr))}
+}
+@media(max-height:740px){
+  #panel:has(#rename){padding:14px 16px;max-height:95dvh}
+  #panel:has(#rename) h2{font-size:22px;margin:4px 0 10px}
+  #portrait{width:46px;height:46px;border-radius:15px}
+  #portrait .animal{width:40px;height:40px}
+  .profilePreview{margin:0;gap:10px}
+  #panel #rename label,.avatarLabel{margin:7px 0 4px}
+  #panel #nickname{padding:8px 10px;margin:0}
+  #panel .avatars{gap:4px}
+  #panel #rename .primary{margin:10px 0 6px;min-height:44px;padding:8px;font-size:18px}
+}
+.match:has(.pulseStage){max-width:740px;margin:8px auto}
+.match:has(.pulseStage) h2{margin:6px auto}
+.pulseStage{width:min(100%,max(480px,76dvh));margin:8px auto}
+.terminal{color:var(--ink);background:var(--sheet);border:2px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 5px var(--shade);font:850 15px/1.4 Nunito,sans-serif}
+.telemetry{display:flex;justify-content:space-between;padding:12px 4%;background:var(--soft);border-bottom:1px solid var(--line)}
+.telemetry span{color:inherit}
+.telemetry .shards{color:var(--purple)}
+.network{--wire:color-mix(in srgb,var(--purple) 48%,var(--sheet));--beam:#de3357;display:block;width:100%;background:radial-gradient(var(--line) 1px,transparent 1px) 0 0/18px 18px;touch-action:manipulation}
+[data-theme=dark] .network{--beam:#ff738d}
+.contrast .network{--wire:var(--ink)}
+.network text{text-anchor:middle;fill:var(--ink);font-size:19px;font-weight:1000}
+.network .laser,.network .ice{filter:drop-shadow(0 0 3px #ff35582e)}
+.network .packet{filter:drop-shadow(0 2px 4px #6239ea80)}
+.network .reachable{cursor:pointer}
+.network .reachable .target{stroke:var(--wire);stroke-width:2}
+.network .reachable:hover .target{fill:#9768ff33;stroke:var(--purple)}
+.network .hint .target{stroke:#ed9a16;stroke-width:5}
+.pulseNote{padding:9px 3px;background:var(--soft);border-top:1px solid var(--line);font-size:14px}
+.pulseNote.burn{color:var(--danger);background:color-mix(in srgb,var(--danger) 9%,var(--sheet))}
+.pulseHelp{color:var(--sub);font-size:13px;font-weight:700}
+.pulseStage .pad{margin:16px auto 10px;touch-action:manipulation}
+@media(min-width:820px){
+  .match:has(.pulseStage){max-width:940px}
+  .match:has(.pulseStage) .scores{margin-bottom:3px}
+  .match:has(.pulseStage) h2{font-size:27px;margin:3px auto}
+  .pulseStage{width:min(100%,max(460px,calc(145dvh - 540px)))}
+  .pulseStage:has(.pad){display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:16px 26px;width:min(100%,max(700px,calc(145dvh - 250px)));align-items:end}
+  .pulseStage .terminal{grid-row:1/3}
+  .pulseStage .pad{display:grid;grid-template-columns:repeat(3,auto);margin:0}
+  .pulseStage .pad button:first-child{grid-area:1/2}
+  .pulseStage .pad button:not(:first-child){grid-row:2}
+  .pulseHelp{align-self:start;text-wrap:balance;line-height:1.7;font-size:15px}
+}
+@media(max-width:540px){
+  .telemetry{font-size:clamp(10px,3vw,13px);padding:10px 3%}
+  .pulseNote,.pulseHelp{font-size:12px}
+  .pulseStage .watch{margin:6px auto}
+}

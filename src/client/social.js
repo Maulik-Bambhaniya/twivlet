@@ -1,9 +1,10 @@
 import {games,labels} from '../shared/arcade.js'
+import {icons,avatarNames} from './avatars.js'
 import {badge} from './art.js'
 const panel=document.querySelector('#panel')
 const main=document.querySelector('main')
 const get=id=>document.getElementById(id)
-export const icons=Array.from('🐼🐸🦊🐙🐯🐧🦁🐵🐶🐱🐭🐹🐰🐻🐨🐮🐷🐣🐥🦉🐤🐝🐢🦄🐳🐬🦋🐌🦕🐲🐴🐺')
+
 export const config={online:1,base:location.origin}
 let timeout
 export function toast(message){
@@ -46,10 +47,11 @@ export function privateMenu(post){
 }
 export function profile(s,post){
   const edit=s.phase==='home'
-  modal(s.registered?'Account':'Guest profile',`<p>${icons[s.avatar]} ${s.name} · ${s.rp} RP</p>
-    ${edit?`<button id="seeStats">View stats and history</button><form id="rename"><label for="nickname">Display name</label><input aria-label="Display name" id="nickname" required pattern="[a-zA-Z0-9_]{3,16}" maxlength="16" value="${s.name.replace(/^Guest /,'')}">
-      <div class="avatars">${icons.map((a,i)=>'<button type="button" data-icon="'+i+'" aria-pressed="'+(s.avatar===i)+'">'+a+'</button>').join('')}</div>
-      <button class="primary">Save profile</button></form>`:'<p>Return to the lobby to edit your profile.</p>'}
+  modal(s.registered?'Account':'Guest profile',`<div class="profilePreview"><div id="portrait">${icons[s.avatar]}</div><div><strong>${s.name}</strong><br>${s.rp} RP</div></div>
+    ${edit?`<form id="rename"><label for="nickname">Display name</label><input aria-label="Display name" id="nickname" required pattern="[a-zA-Z0-9_]{3,16}" maxlength="16" value="${s.name.replace(/^Guest /,'')}">
+      <div class="avatarLabel">Avatar <span id="animalName" aria-live="polite">${avatarNames[s.avatar]}</span></div>
+      <div class="avatars" role="group" aria-label="Avatar">${icons.map((a,i)=>'<button type="button" data-icon="'+i+'" aria-label="'+avatarNames[i]+'" title="'+avatarNames[i]+'" aria-pressed="'+(s.avatar===i)+'">'+a+'</button>').join('')}</div>
+      <button class="primary">Save profile</button></form><button id="seeStats">View stats and history</button>`:'<p>Return to the lobby to edit your profile.</p>'}
     <button id="mute">${s.muted?'Enable':'Mute'} reactions</button>
     ${edit&&s.registered?'<button id="revoke">Sign out other devices</button><button id="logout">Sign out</button>':''}
     ${edit&&config.auth?`<details><summary>${s.registered?'Link another sign-in':'Sign in or create an account'}</summary>
@@ -62,6 +64,8 @@ export function profile(s,post){
   let selected=s.avatar
   for(const btn of panel.querySelectorAll('[data-icon]'))btn.onclick=()=>{
     selected=Number(btn.dataset.icon)
+    get('portrait').innerHTML=icons[selected]
+    get('animalName').textContent=avatarNames[selected]
     for(const el of panel.querySelectorAll('[data-icon]'))el.setAttribute('aria-pressed',el===btn)
   }
   get('rename').onsubmit=async e=>{
@@ -86,7 +90,7 @@ export function profile(s,post){
 export function setProfile(s,post){
   const button=get('profile')
   button.innerHTML='<span class="face"></span> <span class="displayName"></span><span class="divider"> · </span><span class="points"></span>'
-  button.querySelector('.face').textContent=icons[s.avatar]
+  button.querySelector('.face').innerHTML=icons[s.avatar]
   button.querySelector('.displayName').textContent=s.name
   button.querySelector('.points').textContent=s.rp+' RP'
   button.title=s.name+' · '+s.rp+' RP'

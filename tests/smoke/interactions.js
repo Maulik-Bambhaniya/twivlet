@@ -28,6 +28,18 @@ try{
   assert.ok(await p.locator('.avatars').evaluate(el=>el.children[0].offsetTop===el.children[4].offsetTop))
   await p.fill('#nickname','A_ReallyLongName')
   await p.tap('[data-icon="5"]')
+  assert.equal(await p.locator('.avatars .animal').count(),32)
+  assert.equal(await p.textContent('#animalName'),'Penguin')
+  assert.equal(await p.innerHTML('#portrait'),await p.innerHTML('[data-icon="5"]'))
+  assert.ok(await p.locator('#rename .primary').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
+  if(process.argv.includes('--screens')){
+    await p.screenshot({path:'test-results/avatars/mobile.png'})
+    await p.setViewportSize({width:1280,height:900})
+    await p.locator('#panel').screenshot({path:'test-results/avatars/light.png'})
+    await p.evaluate(()=>document.documentElement.dataset.theme='dark')
+    await p.locator('#panel').screenshot({path:'test-results/avatars/dark.png',animations:'disabled'})
+    await p.setViewportSize({width:320,height:640})
+  }
   await p.tap('#rename button.primary')
   await p.waitForSelector('#panel',{state:'hidden'})
   await fits()

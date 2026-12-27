@@ -1,10 +1,11 @@
+import {buildPulse,pulseStart,pulseHop,pulseTick,pulseBot} from './pulse.js'
 export const games={
   flash:['Flash Memory','Remember the purple tiles, then pick them in any order.'],
   fault:['Fault Zone','Move the dot one square at a time. Stay off striped tiles when the wave hits.'],
   circuit:['Circuit Shift','Tap to rotate wires clockwise. Connect the lightning bolt to every ring. Bolted tiles are fixed.'],
   signal:['Signal Hunt','Find each listed code on the board. Choose them in any order.'],
   echo:['Echo Match','Select two identical codes to pair them. Ignore codes that appear only once.'],
-  runner:['Pulse Runner','Move one square at a time. Collect all diamonds, avoid spikes, then reach the flag.'],
+  runner:['Pulse Runner','Follow the wires. Collect every gold shard, then reach OUT. Dodge beams and patrols. Crossed nodes are blocked.'],
   sequence:['Pulse Sequence','Watch the flashes, then repeat them in order. A tile can flash more than once.'],
   lock:['Phase Lock','Press Lock or Space when the needle is in the green band. Aim for the center.']
 }
@@ -78,13 +79,6 @@ function circuit(b,cells){
     b.tiles=b.tiles.map((v,n)=>solution[n]?v:0)
   b.budget=required+4+l*2
 }
-function path(w,start,goal,blocked){
-  const paths=new Map([[start,[]]])
-  for(const [n,steps] of paths){
-    if(n===goal) return steps
-    for(const k of neighbors(w,n)) if(!blocked.includes(k)&&!paths.has(k)) paths.set(k,[...steps,k])
-  }
-}
 function codes(size,len){
   const symbols='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
   const set=new Set()
@@ -92,11 +86,11 @@ function codes(size,len){
   return [...set]
 }
 export function create(kind,l){
-  const widths={flash:4+l,echo:4+l,signal:[4,5,5,6][l],sequence:3,runner:4+l,fault:5,circuit:3+l,lock:1}
-  const counts={flash:[4,7,10,13],fault:[5,8,12,15],circuit:[1,1,2,3],runner:[1,2,3,4],
+  const widths={flash:4+l,echo:4+l,signal:[4,5,5,6][l],sequence:3,runner:[6,7,9,10][l],fault:5,circuit:3+l,lock:1}
+  const counts={flash:[4,7,10,13],fault:[5,8,12,15],circuit:[1,1,2,3],runner:[2,3,4,5],
     sequence:[4,6,8,10],signal:[2,3,5,7],lock:[3,4,5,7],echo:[4,6,9,12]}
   const seconds={flash:[10,12,15,18],fault:[12,16,20,24],sequence:[8,12,15,18],lock:[10,15,20,25]}
-  const errors={echo:[4,3,2,2],signal:[4,3,2,1],sequence:[2,2,1,1],lock:[4,3,2,2],runner:[2,2,1,1],fault:[2,2,1,1]}
+  const errors={echo:[4,3,2,2],signal:[4,3,2,1],sequence:[2,2,1,1],lock:[4,3,2,2],runner:[2,2,2,2],fault:[2,2,1,1]}
   const w=widths[kind], cells=range(w*w), count=counts[kind][l]
   const b={kind,level:l,width:w,count,label:labels[l],base:100+50*l,preview:0,
     time:1000*(seconds[kind]??[15,20,30,40])[l],errors:(errors[kind]??[3,2,2,1])[l]}
@@ -122,14 +116,9 @@ export function create(kind,l){
     }
     case 'circuit':circuit(b,cells);break
     case 'runner':
-      b.goal=cells.at(-1)
-      b.items=shuffle(cells.slice(1,-1)).slice(0,count)
-      b.spikes=[]
-      for(const n of shuffle(cells.slice(1,-1))){
-        if(b.items.includes(n)) continue
-        if([...b.items,b.goal].every(k=>path(w,0,k,[...b.spikes,n]))) b.spikes.push(n)
-        if(b.spikes.length===count) break
-      }
+      b.height=4+l
+      b.time=[30000,38000,45000,55000][l]
+      buildPulse(b,shuffle)
       break
     case 'fault':
       b.warning=[1800,1500,1200,900][l]
@@ -153,7 +142,7 @@ export function start(b){
   const m={hits:[],misses:[],score:null,progress:0}
   if(b.kind==='circuit') Object.assign(m,{tiles:[...b.tiles],powered:connected(b.width,b.tiles),turns:0})
   if(b.kind==='fault') Object.assign(m,{pos:12,wave:0})
-  if(b.kind==='runner') m.pos=0
+  if(b.kind==='runner') Object.assign(m,pulseStart())
   if(b.kind==='lock') m.precision=0
   return m
 }
@@ -180,6 +169,7 @@ export function finishRound(b,m,left,success=false){
   m.award={base:b.base,speed:bonus,accuracy:m.score-b.base-bonus}
 }
 export function tickWave(b,m,elapsed){
+  if(b.kind==='runner')return pulseTick(b,m,elapsed,finishRound)
   if(b.kind!=='fault'||m.score!==null) return false
   const before=m.wave
   while(m.wave<b.count && elapsed>=Math.round((m.wave+1)*b.time/b.count)){
@@ -196,7 +186,6 @@ export function tickWave(b,m,elapsed){
 }
 export function action(b,m,n,elapsed){
   if(m.score!==null||elapsed<0||elapsed>=b.time||!Number.isInteger(n)||n<0||n>=b.width**2) return false
-  let success=false
   switch(b.kind){
     case 'flash':
     case 'signal':
@@ -222,15 +211,10 @@ export function action(b,m,n,elapsed){
       else m.misses.push(n)
       break
     case 'runner':
+      return pulseHop(b,m,n,elapsed)
     case 'fault':
       if(!neighbors(b.width,m.pos).includes(n)) return false
-      if(b.kind==='runner'&&b.spikes.includes(n)) m.misses.push(n)
-      else m.pos=n
-      if(b.items?.includes(n)&&!m.hits.includes(n)) m.hits.push(n)
-      if(b.kind==='runner'){
-        m.progress=b.count*m.hits.length/(b.count+1)
-        success=m.hits.length===b.count&&m.pos===b.goal
-      }
+      m.pos=n
       break
     case 'circuit':
       if(b.fixed.includes(n)||!m.tiles[n]||m.tiles[n]===15) return false
@@ -250,7 +234,7 @@ export function action(b,m,n,elapsed){
     }
   }
   m.last=n
-  if(success||m.progress===b.count) finishRound(b,m,b.time-elapsed,true)
+  if(m.progress===b.count) finishRound(b,m,b.time-elapsed,true)
   else if(m.misses.length>b.errors||m.turns>=b.budget) finishRound(b,m,b.time-elapsed)
   return true
 }
@@ -276,7 +260,7 @@ export function botMove(b,m,elapsed){
       const danger=visible(b,'play',elapsed).danger
       return danger.includes(m.pos)?neighbors(b.width,m.pos).find(k=>!danger.includes(k)):undefined
     }
-    case 'runner':return path(b.width,m.pos,b.items.find(k=>!m.hits.includes(k))??b.goal,b.spikes)[0]
+    case 'runner':return pulseBot(b,m,elapsed)
     case 'circuit':return b.answer.findIndex((v,k)=>v&&v!==m.tiles[k])
     case 'sequence':return b.targets[m.progress]
     case 'echo':return b.codes.findIndex((v,n)=>!m.hits.includes(n)&&(m.first==null?

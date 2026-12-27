@@ -2,8 +2,12 @@ import {games,labels,range,needle,neighbors,create,start,action,tickWave,visible
 import {cue,celebrate} from './preferences.js'
 import {badge,icon} from './art.js'
 
-let animation
+import {runnerUI} from './runner.js'
+
+let animation,stopRunner
 export function clearPlay(){
+  stopRunner?.()
+  stopRunner=null
   cancelAnimationFrame(animation)
   document.onkeydown=null
 }
@@ -17,7 +21,7 @@ function describe(b,m){
   const mistakes=(b.errors+1-m.misses.length)+' tries left'
   switch(b.kind){
     case 'fault':return 'Wave '+Math.min(b.count,m.wave+1)+' / '+b.count+' · '+(b.errors+1-m.misses.length)+' lives'
-    case 'runner':return m.hits.length+' / '+b.count+' diamonds · '+(b.errors+1-m.misses.length)+' lives'
+    case 'runner':return m.hits.length+' / '+b.count+' shards · '+(b.errors+1-m.misses.length)+' lives'
     case 'circuit':return m.progress+' / '+b.count+' powered · '+(b.budget-m.turns)+' turns left'
     default:return (m.progress??m.hits.length)+' / '+b.count+' · '+mistakes
   }
@@ -58,6 +62,10 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
   if(phase==='prepare'){
     const guide=add('p','guide',games[b.kind][1])
     guide.insertAdjacentHTML('afterbegin',badge(b.kind))
+    return
+  }
+  if(b.kind==='runner'){
+    stopRunner=runnerUI(content,b,own,rival,elapsed,n=>{pick(n);cue(b.kind)})
     return
   }
   if(rival) add('div','watch','You +'+own.score+' pts · Live rival view')
@@ -102,9 +110,9 @@ export function boardUI(content,b,own,phase,pick,elapsed,rival){
       text=marked?'●':miss?'×':''
       if((locked?m.progress-1:m.last)===n) cls+=' last'
     }else if(moving){
-      const danger=b.danger?.includes(n)||b.spikes?.includes(n)
-      cls=danger?'hazard':b.items?.includes(n)&&!hit?'gem':n===b.goal?'goal':''
-      text=danger?'▲':cls==='gem'?'◆':cls==='goal'?'⚑':''
+      const danger=b.danger?.includes(n)
+      cls=danger?'hazard':''
+      text=danger?'▲':''
       if(n===m.pos){text='●';cls+=' player'}
       else if(neighbors(w,m.pos).includes(n)) cls+=' near'
     }else if(b.kind==='circuit'){
@@ -221,7 +229,7 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
     bot=versus?start(b):null
     phase='prepare'
     begin=now()
-    nextBot=550
+    nextBot=b.kind==='runner'?0:550
     frame=''
     render()
     loop=setInterval(update,20)
@@ -299,7 +307,10 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
       }
       if(bot&&bot.score===null&&t>=nextBot){
         const n=botMove(b,bot,t)
-        if(n!=null&&action(b,bot,n,t)) nextBot=t+(b.kind==='lock'?220:350+random(260))
+        if(b.kind==='runner'){
+          if(n!=null)action(b,bot,n,t)
+          nextBot=t+300
+        }else if(n!=null&&action(b,bot,n,t)) nextBot=t+(b.kind==='lock'?220:350+random(260))
       }
       if(me.score!==null&&(!bot||bot.score!==null)){phase='done';render();return}
       if(demo){
@@ -310,7 +321,7 @@ export function practice(main,home,botDefault=false,device='local',initialGame='
       }
     }
     const view=visible(b,phase,t)
-    const key=[phase,view.step,view.impact,view.danger?.length,bot?.last,bot?.progress,bot?.turns,bot?.score,me.score].join('/')
+    const key=[phase,view.step,view.impact,view.danger?.length,bot?.last,bot?.progress,bot?.turns,bot?.score,me.score,me.travelling,me.misses.length,bot?.travelling,bot?.misses.length].join('/')
     if(frame!==key){frame=key;render()}
   }
   menu()

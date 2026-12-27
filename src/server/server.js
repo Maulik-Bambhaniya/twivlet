@@ -46,9 +46,9 @@ const files={
   '/icon-192.png':['../../public/icons/icon-192.png','image/png'],
   '/icon-512.png':['../../public/icons/icon-512.png','image/png']
 }
-for(const name of ['app','play','social','insights','preferences','offline','art','arena'])
+for(const name of ['app','play','social','insights','preferences','offline','art','arena','runner','avatars'])
   files['/'+name+'.js']=['../client/'+name+'.js','text/javascript']
-for(const name of ['arcade','rank']){
+for(const name of ['arcade','rank','pulse']){
   files['/shared/'+name+'.js']=['../shared/'+name+'.js','text/javascript']
   // Previous app versions may still request the old module URLs.
   files['/'+name+'.js']=files['/shared/'+name+'.js']

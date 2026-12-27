@@ -43,6 +43,7 @@ export class Match {
     this.away = [null,null]
   }
   next(now) {
+    this.runnerUpdates=null
     this.round++
     const roll = randomInt(100)
     if(!this.deck.length){
@@ -105,6 +106,12 @@ export class Match {
       } else return this.finish(1-expired,this.started?'forfeit':'void')
     }
     this.now=now
+    if(this.phase==='play'&&this.board.kind==='runner'){
+      const elapsed=this.board.time+now-this.end
+      this.runnerUpdates=this.moves.map(m=>tickWave(this.board,m,elapsed))
+      if(this.moves.every(m=>m.score!==null)){this.closeRound(now);return true}
+      if(now<this.end)return this.runnerUpdates.some(Boolean)
+    }
     if(this.phase==='play'&&this.board.kind==='fault'){
       const elapsed=this.board.time+now-this.end
       for(const m of this.moves) tickWave(this.board,m,elapsed)
@@ -197,6 +204,10 @@ export class Match {
       if(phase==='play' && state.me.score!==null) {
         const {hits,misses,last}=this.moves[1-i]
         state.rival={hits:[...hits],misses:[...misses],last}
+        if(this.board.kind==='runner'){
+          const {from,at,hops,trail,damage,travelling}=this.moves[1-i]
+          Object.assign(state.rival,{from,at,hops,trail,damage,travelling})
+        }
         if(this.board.kind!=='flash'){
           const {pos,powered,progress,turns,wave,first}=this.moves[1-i]
           Object.assign(state.rival,{pos,powered,progress,turns,wave,first})
