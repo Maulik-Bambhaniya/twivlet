@@ -66,7 +66,8 @@ export function pair(queue,now,blocked,recent,initial=50){
       const gap=Math.abs(a.skill-b.skill)
       const wait=now-Math.min(a.since,b.since)
       if(gap>band(wait)||blocked(id,other)) continue
-      const cost=gap+(recent(id,other)?150:0)+Math.abs(a.latency-b.latency)/4-(now-b.since)/1000
+      const shared=a.network&&a.network===b.network
+      const cost=gap+(shared?500:0)+(recent(id,other)?150:0)+Math.abs(a.latency-b.latency)/4-(now-b.since)/1000
       if(cost<score){best=[id,other,a.n||b.n||5];score=cost}
     }
     if(best)return best

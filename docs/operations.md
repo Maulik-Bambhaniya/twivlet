@@ -14,9 +14,31 @@ To pause new multiplayer matches, turn off matchmaking and private rooms, previe
 
 ## Optional sign-in
 
-Without provider settings the app runs as guests. For a configured Supabase project set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` before starting Node. Enable the intended providers and allow the return URL `http://127.0.0.1:4173/auth/return` for the default port. Use the profile menu on the PC loopback address. Email links must return to the same browser within 15 minutes. Sign-in is disabled on plain HTTP LAN addresses. No provider credentials belong in this repository.
+Guest play remains available. Login is limited to the regular server on the PC loopback address. The HTTP LAN and beta listeners keep guest mode.
 
-The first sign-in for a new identity retains the current guest's progress. Returning accounts retain their original progress. Signed-in players can link another identity from their profile, sign out or revoke other local sessions. These are local SQLite sessions. External provider setup, live OAuth and email verification, account deletion and production moderation remain open.
+1. In Supabase Authentication → URL Configuration add `http://127.0.0.1:4173/auth/return` to Redirect URLs. Match the port to your regular server.
+2. If the project root has no `.env`, copy `.env.example` to `.env`. Set `SUPABASE_URL` to the project URL and `SUPABASE_PUBLISHABLE_KEY` to the publishable key beginning with `sb_publishable_`. Keep secrets and service-role keys out of Twivlet.
+3. Start with `TWIVLET_AUTH_PROVIDERS=email`. Enable email and use Supabase's default magic link template. Test with a project team member. [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) is needed to reach other recipients.
+4. To enable [Google](https://supabase.com/docs/guides/auth/social-login/auth-google) or [Discord](https://supabase.com/docs/guides/auth/social-login/auth-discord), register the callback shown by Supabase in each provider console, usually `https://<project-ref>.supabase.co/auth/v1/callback`. Store the provider client ID and secret in Supabase. Only add configured providers to the comma-separated list, for example `email,google,discord`.
+5. Save the file, wait a second and refresh the lobby. Settings supplied through the process environment take precedence and require a restart to change. Changing the file cancels pending requests. Open the newest link in the same browser within 15 minutes. Keep the server running during sign-in.
+
+New accounts keep the current guest's progress and get a unique player name. Returning accounts retain their original progress. From the profile, link another identity, sign out or revoke other Twivlet sessions. Sessions last 30 days on this SQLite server. Supabase verifies identity only. Account deletion and public hosting are separate work. Run `npm run smoke:login` to check the flow without sending mail. Verify each live method separately before release.
+
+## Abuse controls
+
+The local server uses the direct socket IP address. It compares keyed hashes in memory and discards the key on restart. Forwarded headers have no effect. Each address can create 10 guests per 10 minutes. The following limits use rolling one-minute windows.
+
+| Action | Per player | Per address |
+|---|---|---|
+| Enter a room | 5 | 20 |
+| Create a room | 5 | 15 |
+| Admin sign-in | — | 8 per role |
+
+Room limits count successful attempts too. Guest, room and move limits return HTTP 429 with Retry-After. Each socket and each player has a 20-move burst allowance that refills at 20 per second. HTTP moves share the player allowance. Excess WebSocket traffic closes the socket with code 1008.
+
+Shared-address online matches are unrated. Review flagged forfeits in the admin queue. A shared connection alone does not establish cheating. Review records contain the match, time, player and reason.
+
+Keep the current HTTP listener on loopback or a trusted LAN. Before public deployment, configure HTTPS, validate the public origin for HTTP, WebSocket and auth callbacks, and establish trusted client IP handling at the proxy. Set TWIVLET_SECURE_COOKIES=1 in the server process environment when terminating TLS upstream. This flag alone does not enable HTTPS. Direct TLS requests enable Secure automatically. Restarting clears the limits. Multiple instances need coordinated limits and address comparisons.
 
 ## Local storage
 

@@ -19,6 +19,25 @@ function setup(){
   const action=(action,args={},role='owner')=>ops.execute(role,{action,reason:'Test review',request:randomUUID(),...args})
   return {db,stats,ops,action}
 }
+test('shared network departures are unrated, recorded once and reviewable',()=>{
+  const {db,stats,action}=setup()
+  const players=db.prepare('SELECT * FROM guests ORDER BY id').all()
+  const room=new Match(players,3,0,'flash',{sharedNetwork:true})
+  room.started=1
+  assert.equal(room.rated,false)
+  assert.equal(room.exitCost(0),0)
+  assert.ok(room.surrender(0,0))
+  stats.save(room)
+  stats.save(room)
+  for(const p of room.result.updates)assert.deepEqual([p.rp,p.skill,p.used],[100,100,0])
+  assert.equal(db.prepare("SELECT count(*) n FROM entries WHERE mode='Unrated'").get().n,2)
+  const cases=action('status').network
+  assert.equal(cases.length,1)
+  assert.equal(cases[0].match,room.id)
+  action('resolve',{kind:'network',item:cases[0].item},'moderator')
+  assert.equal(action('status').network.length,0)
+  db.close()
+})
 test('explicit rotation replaces both owner factors and preserves the other role',async()=>{
   const {db}=setup()
   const old=await enroll(db,'owner')

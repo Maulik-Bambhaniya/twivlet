@@ -107,7 +107,12 @@ export function multiplayer(db,guest,lastResult,save,ops){
   function start(ids,n,options={}){
     const {version,timePercent,rpPercent,kinds,reactions}=ops.rules()
     options={version,timePercent,rpPercent,kinds,...options}
-    if(!options.private) options.rematches=Math.max(options.rematches??0,repeats(db,...ids))
+    if(!options.private){
+      options.rematches=Math.max(options.rematches??0,repeats(db,...ids))
+      // Check every active connection again at match start, including rematches.
+      const sources=ids.map(id=>new Set([...(streams.get(id)??[])].map(s=>s.network)))
+      options.sharedNetwork=[...sources[0]].some(key=>sources[1].has(key))
+    }
     const room=new Match(ids.map(guest),n,Date.now(),process.env.TWIVLET_TEST_FLASH==='1'?'flash':undefined,options)
     room.reactions=reactions
     room.devices=ids.map(id=>streams.get(id)?.values().next().value?.deviceType??'Unknown')
@@ -274,7 +279,8 @@ export function multiplayer(db,guest,lastResult,save,ops){
       const wait=cooldown(id)
       if(wait)return 'Repeated disconnects. Try again in '+wait+' seconds.'
       forget(id)
-      queue.set(id,{n,since:queue.get(id)?.since??now,skill:guest(id).skill,latency:latency.get(id)??0})
+      const network=streams.get(id)?.values().next().value?.network
+      queue.set(id,{n,since:queue.get(id)?.since??now,skill:guest(id).skill,latency:latency.get(id)??0,network})
       search()
       if(queue.has(id))send(id)
       return
@@ -327,8 +333,8 @@ export function multiplayer(db,guest,lastResult,save,ops){
   setInterval(()=>{
     for(const id of streams.keys())event(id,'online',streams.size)
   },5000)
-  function invalidate(id,token){
-    for(const res of streams.get(id)??[])if(!token||res.session===token){res.deliver('reset',1);res.end()}
+  function invalidate(id,token,keep){
+    for(const res of streams.get(id)??[])if(res.session!==keep&&(!token||res.session===token)){res.deliver('reset',1);res.end()}
   }
   return {handle,connect,streams,busy,parties,invalidate,counts,notify}
 }

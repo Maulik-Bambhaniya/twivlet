@@ -1,5 +1,5 @@
 import {monitorEventLoopDelay} from 'node:perf_hooks'
-import '../../src/server/server.js'
+import '../independent-networks.js'
 
 const latency=monitorEventLoopDelay({resolution:10})
 latency.enable()

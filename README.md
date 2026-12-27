@@ -66,6 +66,7 @@ The server creates `data/twivlet.sqlite` on first use. Git ignores local data, e
 | `npm run smoke:rooms` | Check private rooms and invitations |
 | `npm run smoke:profiles` | Check profile visibility, search and standings |
 | `npm run smoke:settings` | Check settings, offline practice and admin permissions |
+| `npm run smoke:login` | Check email, Google, Discord, linking and session controls against a local test provider |
 | `npm run simulate` | Simulate rating progression |
 | `npm run icons` | Regenerate the PNG app icons |
 

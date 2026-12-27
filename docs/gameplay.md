@@ -1,5 +1,7 @@
 # Playing Twivlet
 
+If both players connect from the same IP address, Play and rematches show **Unrated · Shared network**. These matches leave RP, skill and guest trial usage unchanged. Two devices on the same Wi-Fi may have different addresses when connecting directly to the local server.
+
 Choose Practice to select a game or shuffle, choose a difficulty, then play solo, face a local bot or follow the gold outline in a guided demo. Pause and Retry are available here. Solo and bot rounds have separate device-local personal bests per player, game and difficulty. Demos skip personal bests. All three modes leave online records unchanged.
 
 | Game | Controls |

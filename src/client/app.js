@@ -1,6 +1,6 @@
 import {games} from '../shared/arcade.js'
 import {boardUI,clearPlay,practice,roundFeedback} from './play.js'
-import {config,toast,privateMenu,setProfile,party,social} from './social.js'
+import {config,toast,privateMenu,setProfile,party,social,signIn} from './social.js'
 import {icon,badge} from './art.js'
 import {arena} from './arena.js'
 import {setupUI,cue,celebrate} from './preferences.js'
@@ -71,7 +71,7 @@ const handlers={
   config(data){Object.assign(config,data);clearTimeout(reconnectTimer)},
   ping:nonce=>post('pong/'+nonce),
   notice:toast,
-  reset:()=>location.reload(),
+  reset:()=>setTimeout(()=>location.reload(),250),
   online(count){
     config.online=count
     const n=document.querySelector('#online')
@@ -188,6 +188,9 @@ function lobby(waiting) {
     main.querySelector('#private').disabled=service.suspended||service.privateRooms===false
     document.querySelector('#stats').onclick=()=>openStats('stats')
     document.querySelector('#leaders').onclick=()=>openStats('leaders')
+    const login=document.querySelector('#signIn')
+    login.hidden=state.registered||!config.auth
+    login.onclick=()=>signIn(state)
     main.querySelector('#private').onclick=()=>privateMenu(post)
     if(botPending){botPending=false;startPractice(true)}
   }else{
@@ -273,7 +276,7 @@ function render(s,keepClock=false) {
     ({paused:'Waiting for your rival',intro:'Meet your rival',prepare:games[b?.kind]?.[0],reveal:b?.kind==='sequence'?'Watch the order':'Remember the tiles',play:games[b?.kind]?.[0],recap:'Round complete'})[phase]
   main.innerHTML=`<section class="match" data-phase="${phase}">
   <div class="scores"><div>You <strong>${s.total[i]}</strong></div>vs<div>${s.names[1-i]} <strong>${s.total[1-i]}</strong></div></div>
-  <small>${s.private?'Private · ':s.rated===false?'Unrated · ':''}${done?'Match results':phase==='paused'?'Paused':s.round>s.length?'Tiebreak '+(s.round-s.length):s.round?'Round '+s.round+' / '+s.length+' · '+b.label:s.length+' rounds'}</small>
+  <small>${s.private?'Private · ':s.sharedNetwork?'Unrated · Shared network · ':s.rated===false?'Unrated · ':''}${done?'Match results':phase==='paused'?'Paused':s.round>s.length?'Tiebreak '+(s.round-s.length):s.round?'Round '+s.round+' / '+s.length+' · '+b.label:s.length+' rounds'}</small>
   ${s.warning?'<div class="warning">Play this round to avoid an inactivity loss.</div>':''}
   <h2 aria-live="polite">${phase==='play'?badge(b.kind):''}${title}</h2><div id="content"></div></section>`
   const content=main.querySelector('#content')
@@ -285,9 +288,9 @@ function render(s,keepClock=false) {
     const reason=s.reason==='forfeit'?'Disconnect · ':s.reason==='inactive'?'Inactivity · ':''
     content.innerHTML=`<b>${reason}${s.change>0?'+':''}${s.change} RP</b>
     <table><tr><th>Round</th><th>You</th><th>Rival</th></tr>${s.history.map((r,k)=>`<tr><td>${k+1} · ${r.game??"Flash Memory"}<br>${r.label}</td><td>${r.scores[i]}</td><td>${r.scores[1-i]}</td></tr>`).join('')}</table>
-    ${s.trialEnded&&!s.prompted?'<p id="trial">Your guest rating is frozen. You can keep playing.'+(config.auth?' Sign in from your profile to continue earning RP.':'')+' <button id="dismiss">Dismiss</button></p>':''}
+    ${s.trialEnded&&!s.prompted&&!s.registered?'<p id="trial">Your guest rating is frozen. You can keep playing.'+(config.auth&&!s.party?' <button id="trialLogin">Sign in to earn RP</button>':'')+' <button id="dismiss">Dismiss</button></p>':''}
     <button class="primary">${s.party?'Back to room':'Play again'}</button>
-    ${s.rematch?'<button id="rematch">'+({waiting:'Cancel request',requested:'Accept rematch',offer:'Rematch'})[s.rematch]+(s.rematches>=1?' · No RP':'')+'</button> ':''}
+    ${s.rematch?'<button id="rematch">'+({waiting:'Cancel request',requested:'Accept rematch',offer:'Rematch'})[s.rematch]+(s.sharedNetwork||s.rematches>=1?' · No RP':'')+'</button> ':''}
     <button id="lobby">Lobby</button>`
 
     if(exited!==null) {
@@ -326,6 +329,7 @@ function render(s,keepClock=false) {
     content.append(tools)
     if(s.rematch)content.querySelector('#rematch').onclick=()=>post('rematch/'+s.id)
     if(content.querySelector('#dismiss'))content.querySelector('#dismiss').onclick=()=>post('dismiss')
+    if(content.querySelector('#trialLogin'))content.querySelector('#trialLogin').onclick=()=>signIn(s)
     content.querySelector('.primary').onclick=()=>post(s.party?'home':'join/'+choice)
     content.querySelector('#lobby').onclick=()=>post(s.party?'leave':'home')
     return
@@ -362,6 +366,11 @@ let invite=location.hash.match(/^#room=([a-z0-9]{6})$/i)?.[1]
 let publicName=location.pathname.match(/^\/@([A-Za-z0-9_]{3,16})$/)?.[1]
 handlers.message=s=>{
   render(s)
+  const result={'#auth-failed':'Sign-in failed or expired. Retry in the browser where you started.','#auth-linked':'Sign-in method linked.','#auth-signed-in':'Signed in as '+s.name}[location.hash]
+  if(result){
+    history.replaceState(null,'','/')
+    toast(result)
+  }
   if(publicName){openStats('stats',publicName);publicName=null}
   if(invite&&['home','done','party'].includes(s.phase)){
     if(!s.party&&s.phase!=='party')post('enter/'+invite)

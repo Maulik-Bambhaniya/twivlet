@@ -98,8 +98,8 @@ function render(data){
   $('usage').classList.toggle('warning',!!status.threshold)
   $('cards').innerHTML=[['Online',counts.online],['Searching',counts.waiting],['Playing',counts.matches],['Private rooms',counts.rooms],['Players',growth.players],['New · 7 days',growth.recent??0],['Uptime (min)',Math.floor(data.uptime/60)],['SQLite (MB)',(data.size/1048576).toFixed(2)]].map(([k,v])=>'<div><strong>'+v+'</strong>'+k+'</div>').join('')
   $('players').replaceChildren()
-  $('cases').innerHTML=['report','inbox'].flatMap(kind=>data[kind].map(row=>`<article><b>${esc(row.category??kind)} · #${row.player} ${esc(row.name)}</b> · ${date(row.at)}
-    <p>${esc(row.body??'Player report')}</p>${kind==='report'?'<button data-review="'+esc(row.match)+'">View match</button>':''}
+  $('cases').innerHTML=['report','inbox','network'].flatMap(kind=>data[kind].map(row=>`<article><b>${esc(row.category??kind)} · #${row.player} ${esc(row.name)}</b> · ${date(row.at)}
+    <p>${esc(row.body??'Player report')}</p>${row.match?'<button data-review="'+esc(row.match)+'">View match</button>':''}
     <button data-resolve="${kind}" data-item="${row.item}">Resolve</button></article>`)).join('')||'Nothing pending'
   for(const btn of document.querySelectorAll('[data-review]'))btn.onclick=run(()=>review(btn.dataset.review))
   for(const btn of document.querySelectorAll('[data-resolve]'))btn.onclick=run(()=>commit('resolve',{kind:btn.dataset.resolve,item:Number(btn.dataset.item)}))

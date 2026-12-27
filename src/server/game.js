@@ -27,7 +27,8 @@ export class Match {
     this.rpPercent=options.rpPercent??100
     this.timePercent=options.timePercent??100
     this.rematches=options.rematches??0
-    this.rated=!this.private&&this.rematches<2
+    this.sharedNetwork=!this.private&&!!options.sharedNetwork
+    this.rated=!this.private&&!this.sharedNetwork&&this.rematches<2
     this.idle=[0,0]
     this.paused=null
     this.deck=[]
@@ -187,6 +188,7 @@ export class Match {
     const {phase,end,round,length,total,history,id}=this
     const state={phase,end,round,length,total,history,id,i,version:this.version,names:this.players.map(p=>p.name),
       private:this.private,rated:this.rated,rematches:this.rematches}
+    if(this.sharedNetwork)state.sharedNetwork=true
     if(this.result) {
       const {winner,reason,updates,exited}=this.result
       return {...state,winner,reason,exited,change:updates[i].rp-this.players[i].rp,

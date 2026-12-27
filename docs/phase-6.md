@@ -2,6 +2,8 @@
 
 **Current scope** is a supervised friends test on a trusted home network. Public access remains off.
 
+The rated multiplayer smoke test and load probe use simulated separate addresses on a disposable server. The visual suite checks shared-address play and admin review using the normal local listener.
+
 ## Host a session
 
 1. Run `npm run beta` for one computer. For phones on the same Wi-Fi, run `npm run beta -- 192.168.1.10` with the PC's current private IPv4 address. In PowerShell use `npm.cmd` if needed. Use the printed HTTP address ending in `:4174`. Anyone on the allowed subnet can reach the game. The room code controls who joins a particular match.

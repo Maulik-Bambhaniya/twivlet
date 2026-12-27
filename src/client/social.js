@@ -45,21 +45,82 @@ export function privateMenu(post){
   get('create').onclick=()=>enter('create')
   get('joinRoom').onsubmit=e=>{e.preventDefault();enter('enter/'+code.value)}
 }
+export function signIn(s){
+  const linking=s.registered
+  const methods=config.methods??[]
+  const oauth=methods.filter(name=>name==='google'||name==='discord')
+  modal(linking?'Link a sign-in method':'Sign in to Twivlet',`
+    <div class="authCard">
+      <div class="authPlayer">${icons[s.avatar]}<div><strong>${s.name}</strong><br>${s.rp} RP</div></div>
+      <p>${linking?'Choose a method you own. It will give access to this account. Two existing accounts cannot be merged.':'New accounts keep your guest progress. If you already have an account, you’ll return to its saved progress.'}</p>
+      ${oauth.map(name=>'<button disabled data-provider id="'+name+'">Continue with '+(name==='google'?'Google':'Discord')+'</button>').join('')}
+      ${methods.includes('email')?`<form id="email">
+        <label for="loginEmail">${oauth.length?'Or use email':'Email address'}</label>
+        <input id="loginEmail" autocomplete="email" inputmode="email" type="email" maxlength="254" required placeholder="you@example.com">
+        <button class="primary">Send sign-in link</button>
+      </form>`:''}
+      <div id="loginStatus" role="status"></div>
+      <button id="stayGuest">${linking?'Cancel':'Keep playing as guest'}</button>
+    </div>`)
+  const card=panel.querySelector('.authCard')
+  const status=get('loginStatus'),error=get('error')
+  const controls=card.querySelectorAll('button:not(#stayGuest),input')
+  get('stayGuest').onclick=()=>panel.close()
+  let sending=false
+  let available=[]
+  function updateControls(){
+    for(const el of controls)el.disabled=sending||el.hasAttribute('data-provider')&&!available.includes(el.id)
+  }
+  if(oauth.length)fetch('/auth/methods').then(r=>r.ok?r.json():[]).catch(()=>[]).then(enabled=>{
+    available=enabled
+    for(const button of card.querySelectorAll('[data-provider]')){
+      if(!available.includes(button.id)){
+        button.textContent=(button.id==='google'?'Google':'Discord')+' · Unavailable'
+      }
+    }
+    updateControls()
+  })
+  async function login(method,body){
+    if(sending)return
+    sending=true
+    updateControls()
+    error.textContent=''
+    status.textContent=method==='email'?'Sending link…':'Opening sign-in…'
+    try{
+      const response=await fetch('/auth/'+method+(linking?'?link=1':''),{method:'POST',body})
+      const text=await response.text()
+      if(!panel.open||!card.isConnected)return
+      if(!response.ok)throw Error(text||'Could not start sign-in.')
+      if(method!=='email')return location.assign(text)
+      status.textContent=text
+      card.querySelector('#email button').textContent='Send another link'
+    }catch(e){
+      status.textContent=''
+      error.textContent=e instanceof TypeError?'Could not reach sign-in. Try again.':e.message
+    }finally{
+      sending=false
+      updateControls()
+    }
+  }
+  for(const name of oauth)get(name).onclick=()=>login(name)
+  if(get('email'))get('email').onsubmit=e=>{
+    e.preventDefault()
+    login('email',get('loginEmail').value.trim())
+  }
+}
+
 export function profile(s,post){
   const edit=s.phase==='home'
-  modal(s.registered?'Account':'Guest profile',`<div class="profilePreview"><div id="portrait">${icons[s.avatar]}</div><div><strong>${s.name}</strong><br>${s.rp} RP</div></div>
+  modal(s.registered?'Account':'Guest profile',`<div class="profilePreview"><div id="portrait">${icons[s.avatar]}</div><div><strong>${s.name}</strong><br>${s.rp} RP</div>${edit&&config.auth?'<button id="accountLogin">'+(s.registered?'Link login':'Sign in')+'</button>':''}</div>
     ${edit?`<form id="rename"><label for="nickname">Display name</label><input aria-label="Display name" id="nickname" required pattern="[a-zA-Z0-9_]{3,16}" maxlength="16" value="${s.name.replace(/^Guest /,'')}">
       <div class="avatarLabel">Avatar <span id="animalName" aria-live="polite">${avatarNames[s.avatar]}</span></div>
       <div class="avatars" role="group" aria-label="Avatar">${icons.map((a,i)=>'<button type="button" data-icon="'+i+'" aria-label="'+avatarNames[i]+'" title="'+avatarNames[i]+'" aria-pressed="'+(s.avatar===i)+'">'+a+'</button>').join('')}</div>
       <button class="primary">Save profile</button></form><button id="seeStats">View stats and history</button>`:'<p>Return to the lobby to edit your profile.</p>'}
     <button id="mute">${s.muted?'Enable':'Mute'} reactions</button>
-    ${edit&&s.registered?'<button id="revoke">Sign out other devices</button><button id="logout">Sign out</button>':''}
-    ${edit&&config.auth?`<details><summary>${s.registered?'Link another sign-in':'Sign in or create an account'}</summary>
-      <p>${s.registered?'Choose a method you own. It will also give access to this account.':'New accounts keep this guest’s progress. Existing accounts keep their own progress.'}</p>
-      <button id="google">Google</button> <button id="discord">Discord</button>
-      <form id="email"><input type="email" required placeholder="Email address" aria-label="Email address"><button>Send link</button></form></details>`:''}`)
+    ${edit&&s.registered?'<div class="sessionActions"><button id="revoke">Sign out other devices</button><button id="logout">Sign out</button></div>':''}`)
   get('mute').onclick=()=>{panel.close();post('mute')}
   if(!edit)return
+  if(get('accountLogin'))get('accountLogin').onclick=()=>signIn(s)
   get('seeStats').onclick=()=>{panel.close();get('stats')?.click()}
   let selected=s.avatar
   for(const btn of panel.querySelectorAll('[data-icon]'))btn.onclick=()=>{
@@ -73,18 +134,10 @@ export function profile(s,post){
     if(await post('name/'+encodeURIComponent(get('nickname').value)+'/'+selected))panel.close()
   }
   if(s.registered){
-    for(const id of ['logout','revoke'])get(id).onclick=async()=>{if(await post(id))location.reload()}
-  }else if(config.auth){
-    async function login(provider,body){
-      try{
-        const response=await fetch('/auth/'+provider+(s.registered?'?link=1':''),{method:'POST',body})
-        const text=await response.text()
-        if(response.ok&&provider!=='email')location.assign(text)
-        else get('error').textContent=text
-      }catch{get('error').textContent='Could not reach sign-in.'}
+    get('logout').onclick=async()=>{if(await post('logout'))location.reload()}
+    get('revoke').onclick=async()=>{
+      if(await post('revoke')){panel.close();toast('Signed out other devices.')}
     }
-    for(const id of ['google','discord'])get(id).onclick=()=>login(id)
-    get('email').onsubmit=e=>{e.preventDefault();login('email',get('email').querySelector('input').value)}
   }
 }
 export function setProfile(s,post){

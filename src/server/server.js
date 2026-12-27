@@ -2,7 +2,7 @@ import {statistics} from './records.js'
 import {operations} from './operations.js'
 import QRCode from 'qrcode'
 import {multiplayer} from './multiplayer.js'
-import {accountTables,auth,authAllowed,cookie,identity,sessionToken} from './accounts.js'
+import {accountTables,auth,loginMethods,cookie,identity,sessionToken} from './accounts.js'
 import { createServer } from 'node:http'
 import { BlockList } from 'node:net'
 import { networkInterfaces } from 'node:os'
@@ -11,8 +11,13 @@ import {gzipSync} from 'node:zlib'
 import {WebSocketServer} from 'ws'
 import { createHash,randomUUID } from 'node:crypto'
 import {openDatabase} from './database.js'
+import {networkKey,protections,tokenBucket} from './limits.js'
 
-
+const limits=protections()
+function throttled(res,seconds){
+  return res.writeHead(429,{'Retry-After':String(seconds),'Content-Type':'text/plain; charset=utf-8'})
+    .end('Too many requests. Try again in '+seconds+' seconds.')
+}
 const db=openDatabase()
 db.exec(`CREATE TABLE IF NOT EXISTS guests(id TEXT PRIMARY KEY,name TEXT,rp INTEGER,skill INTEGER,used INTEGER);
 CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY,summary TEXT);
@@ -43,6 +48,7 @@ const files={
   '/nunito.woff2':['../../node_modules/@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2','font/woff2'],
   '/sw.js':['../../public/sw.js','text/javascript'],
   '/manifest.webmanifest':['../../public/manifest.webmanifest','application/manifest+json'],
+  '/favicon.png':['../../public/icons/favicon.png','image/png'],
   '/icon-192.png':['../../public/icons/icon-192.png','image/png'],
   '/icon-512.png':['../../public/icons/icon-512.png','image/png']
 }
@@ -74,10 +80,12 @@ function asset(url,req,res){
 const preference=db.prepare('INSERT OR IGNORE INTO preferences(player,avatar) VALUES (?,?)')
 const deviceQuery=db.prepare('SELECT device FROM player_info WHERE player=?')
 function subscribe(req,stream,id,token){
+  stream.network=req.network
   preference.run(id,parseInt(id.slice(0,4),16)%6)
   const {device}=deviceQuery.get(id)
   const base='http://'+(lan??req.socket.localAddress)+':'+req.socket.localPort
-  stream.deliver('config',{device,base,auth:authAllowed(req),online:streams.size+Number(!streams.has(id))})
+  const methods=loginMethods(req)
+  stream.deliver('config',{device,base,auth:methods.length>0,methods,online:streams.size+Number(!streams.has(id))})
   connect(id,stream,token,/Android|iPhone|iPad|Mobile/i.test(req.headers['user-agent']??'')?'Mobile':'Desktop')
 }
 async function handle(req,res) {
@@ -86,16 +94,30 @@ async function handle(req,res) {
   res.setHeader('Referrer-Policy','no-referrer')
   if(req.headers.host!==req.socket.localAddress+':'+req.socket.localPort)
     return res.writeHead(403).end()
+  res.setHeader('X-Content-Type-Options','nosniff')
   if(url.startsWith('/admin'))return ops.route(req,res)
+  if(url==='/'||url==='/offline.html'||url==='/sw.js'){
+    const ws=req.socket.encrypted?'wss':'ws'
+    res.setHeader('Content-Security-Policy',[
+      "default-src 'self'","script-src 'self'","style-src 'self'","style-src-attr 'unsafe-inline'",
+      "img-src 'self' data: blob:","object-src 'none'","frame-ancestors 'none'","base-uri 'none'",
+      "form-action 'self'","connect-src 'self' "+ws+'://'+req.headers.host
+    ].join('; '))
+  }
   if(url!=='/'&&Object.hasOwn(files,url))return asset(url,req,res)
   const token=sessionToken(req.headers)
   let id=identity(db,token)
   if(url==='/'&&!id){
+    if(req.method==='HEAD')return asset(url,req,res)
+    if(req.method!=='GET')return res.writeHead(405).end()
+    const retry=limits.guest(req.network)
+    if(retry)return throttled(res,retry)
     id=randomUUID()
     db.prepare('INSERT INTO guests VALUES (?,?,100,100,0)').run(id,'Guest '+randomUUID().slice(0,5).toUpperCase())
-    res.setHeader('Set-Cookie',cookie(id))
+    res.setHeader('Set-Cookie',cookie(id,false,req))
   }
   if(url==='/')return asset(url,req,res)
+  if(url.startsWith('/auth/'))return auth(req,res,db,id,busy,invalidate)
   if(!id)return res.writeHead(401).end()
   if(req.method==='GET'&&url.startsWith('/data/')){
     const endpoint=new URL(url,'http://'+req.headers.host)
@@ -107,7 +129,6 @@ async function handle(req,res) {
     if(!data)return res.writeHead(404).end()
     return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(data))
   }
-  if(url.startsWith('/auth/'))return auth(req,res,db,id,busy,invalidate)
   const base='http://'+(lan??req.socket.localAddress)+':'+req.socket.localPort
   if(url.startsWith('/qr?')){
     const p=parties.seats.get(id)
@@ -137,15 +158,18 @@ async function handle(req,res) {
     if(busy(id))return res.writeHead(409).end('Finish your current game first.')
     if(url==='/revoke'){
       db.prepare('DELETE FROM sessions WHERE player=? AND token<>?').run(id,token)
-      invalidate(id)
+      invalidate(id,undefined,token)
     }else{
       db.prepare('DELETE FROM sessions WHERE token=?').run(token)
-      res.setHeader('Set-Cookie',cookie(''))
+      res.setHeader('Set-Cookie',cookie('',false,req))
       invalidate(id,token)
     }
     return res.writeHead(204).end()
   }
-  const error=command(id,...url.slice(1).split('/'))
+  const parts=url.slice(1).split('/')
+  const retry=limits.check(parts[0],id,req.network)
+  if(retry)return throttled(res,retry)
+  const error=command(id,...parts)
   if(error)return res.writeHead(409).end(error)
   res.writeHead(204).end()
 }
@@ -167,16 +191,22 @@ setInterval(()=>{
     }
   }
 },5000).unref()
-function listener(local){
+function listener(local,addressOf){
   const allowed=socket=>local||subnet.check(socket.remoteAddress)
-  const http=createServer((req,res)=>allowed(req.socket)?handle(req,res):res.writeHead(403).end())
+  const http=createServer((req,res)=>{
+    if(!allowed(req.socket))return res.writeHead(403).end()
+    if(!Object.hasOwn(files,req.url)||req.url==='/')req.network=networkKey(addressOf(req))
+    return handle(req,res)
+  })
   http.on('upgrade',(req,socket,head)=>{
     const host=socket.localAddress+':'+socket.localPort
     if(!allowed(socket)||req.url!=='/live'||req.headers.host!==host||
       req.headers.origin!=='http://'+host)return socket.destroy()
     const token=sessionToken(req.headers),id=identity(db,token)
     if(!id)return socket.destroy()
+    req.network=networkKey(addressOf(req))
     sockets.handleUpgrade(req,socket,head,ws=>{
+      const take=tokenBucket(20)
       ws.on('error',()=>ws.terminate())
       ws.on('pong',()=>{ws.awaitingPong=false})
       ws.compact=true
@@ -186,9 +216,11 @@ function listener(local){
         if(ws.readyState===ws.OPEN)ws.send(JSON.stringify([type,value]))
       }
       ws.on('message',(data,binary)=>{
+        if(ws.readyState!==ws.OPEN)return
+        if(!take()||!limits.pick(id))return ws.close(1008,'Move limit exceeded')
         const path=data.toString()
         if(binary||!/^pick\/[a-f0-9-]{36}\/\d{1,2}\/\d{1,3}$/.test(path))return ws.close(1008)
-        if(ws.readyState!==ws.OPEN||identity(db,token)!==id)return ws.close(1008)
+        if(identity(db,token)!==id)return ws.close(1008)
         command(id,...path.split('/'))
       })
       subscribe(req,ws,id,token)
@@ -196,9 +228,12 @@ function listener(local){
   })
   return http
 }
-const server=listener(true)
-server.listen(Number(process.env.PORT||4173),'127.0.0.1',()=>{
-  const {port}=server.address()
-  console.log('http://127.0.0.1:'+port)
-  if(lan)listener(false).listen(port,lan,()=>console.log('http://'+lan+':'+port))
-})
+export function serve(addressOf=req=>req.socket.remoteAddress){
+  const server=listener(true,addressOf)
+  server.listen(Number(process.env.PORT||4173),'127.0.0.1',()=>{
+    const {port}=server.address()
+    console.log('http://127.0.0.1:'+port)
+    if(lan)listener(false,addressOf).listen(port,lan,()=>console.log('http://'+lan+':'+port))
+  })
+}
+if(import.meta.main)serve()

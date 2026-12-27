@@ -3,6 +3,7 @@ import {randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
 import {readFileSync} from 'node:fs'
 import {games} from '../shared/arcade.js'
+import {secureFlag,windowLimit} from './limits.js'
 const derive=promisify(scrypt)
 const roles=['owner','moderator']
 const defaults={online:true,privateRooms:true,reactions:true,capacity:50,timePercent:100,rpPercent:100,initialBand:50,
@@ -50,7 +51,7 @@ export function usage(count,limit){
 }
 export function operations(db,stats){
   opsSchema(db)
-  const sessions=new Map(),attempts=[]
+  const sessions=new Map(),attempts=windowLimit(8)
   let live
   function revision(version){
     const row=version==null?db.prepare('SELECT * FROM revisions ORDER BY version DESC LIMIT 1').get():
@@ -66,6 +67,10 @@ export function operations(db,stats){
     return {role,rules,status,counts:live?.counts(),uptime:Math.floor(process.uptime()),
       size:db.prepare('SELECT page_count*page_size AS bytes FROM pragma_page_count(),pragma_page_size()').get().bytes,
       revisions:db.prepare('SELECT version,at FROM revisions ORDER BY version DESC LIMIT 25').all(),
+      network:db.prepare(`SELECT r.rowid item,r.at,g.rowid player,g.name,r.match,'Shared network' category,
+        'Unrated ' || r.reason || '. Review both players before taking action.' body
+        FROM network_reviews r JOIN guests g ON r.player=g.id
+        WHERE NOT EXISTS(SELECT 1 FROM reviews WHERE kind='network' AND item=r.rowid) ORDER BY r.at DESC LIMIT 50`).all(),
       report:db.prepare(`SELECT r.rowid item,r.created at,g.rowid player,g.name,r.match FROM reports r JOIN guests g ON r.other=g.id
         WHERE NOT EXISTS(SELECT 1 FROM reviews WHERE kind='report' AND item=r.rowid) ORDER BY r.created DESC LIMIT 50`).all(),
       inbox:db.prepare(`SELECT r.rowid item,r.at,g.rowid player,g.name,r.body,r.category FROM inbox r JOIN guests g ON g.id=r.player
@@ -108,8 +113,8 @@ export function operations(db,stats){
         db.prepare('INSERT INTO revisions(at,settings) VALUES (?,?)').run(Date.now(),JSON.stringify(config))
         target='v'+(rules.version+1)+(action==='rollback'?' from v'+input.restore:'')
       }else if(action==='resolve'){
-        check(['report','inbox'].includes(input.kind)&&Number.isSafeInteger(input.item))
-        const table=input.kind==='report'?'reports':'inbox'
+        check(['report','inbox','network'].includes(input.kind)&&Number.isSafeInteger(input.item))
+        const table={report:'reports',inbox:'inbox',network:'network_reviews'}[input.kind]
         check(db.prepare('SELECT 1 FROM '+table+' WHERE rowid=?').get(input.item))
         db.prepare('INSERT INTO reviews VALUES (?,?,?)').run(input.kind,input.item,reason)
         target=input.kind+' #'+input.item
@@ -139,11 +144,10 @@ export function operations(db,stats){
     live?.notify(refresh)
     return dashboard(role)
   }
-  async function login({role,password,code}){
+  async function login({role,password,code},network){
     const now=Date.now()
-    while(attempts.length&&attempts[0]<now-60000)attempts.shift()
-    check(attempts.length<8,'Wait before trying again')
-    attempts.push(now)
+    check(roles.includes(role),'Sign-in failed')
+    check(!attempts(role+':'+network,now),'Wait before trying again')
     const row=db.prepare('SELECT * FROM operators WHERE role=?').get(role)
     check(row&&typeof password==='string'&&/^\d{6}$/.test(code),'Sign-in failed')
     const digest=await derive(password,row.salt,64)
@@ -179,9 +183,9 @@ export function operations(db,stats){
         session=null
       }
       if(data.action==='login'){
-        const token=await login(data)
+        const token=await login(data,req.network)
         sessions.delete(cookie)
-        res.setHeader('Set-Cookie','operator='+token+'; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=1800')
+        res.setHeader('Set-Cookie','operator='+token+'; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=1800'+secureFlag(req))
         session=sessions.get(token)
         data.action='status'
       }

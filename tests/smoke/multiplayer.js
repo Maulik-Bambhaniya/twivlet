@@ -2,7 +2,7 @@ import {chromium} from 'playwright-core'
 import {startServer} from './server.js'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-const server=startServer(':memory:',{TWIVLET_TEST_FLASH:'1'})
+const server=startServer(':memory:',{TWIVLET_TEST_FLASH:'1'},true)
 let browser
 try{
   const url=String((await once(server.stdout,'data'))[0]).trim()

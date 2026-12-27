@@ -29,6 +29,7 @@ export function schema(db){
       player TEXT,match TEXT,seat INTEGER,played INTEGER,mode TEXT,registered INTEGER,
       outcome TEXT,completed INTEGER,delta INTEGER,rp INTEGER,streak INTEGER,
       PRIMARY KEY(player,match));
+    CREATE TABLE IF NOT EXISTS network_reviews(match TEXT PRIMARY KEY,at INTEGER,player TEXT,reason TEXT);
     CREATE INDEX IF NOT EXISTS player_time ON entries(player,played);
     CREATE INDEX IF NOT EXISTS ranked_time ON entries(mode,played);`)
   // Legacy summaries lack stable player identifiers. Recover only explicit links.
@@ -60,6 +61,9 @@ export function saveResult(db,room,now=Date.now()){
       db.prepare('UPDATE guests SET rp=?,skill=?,used=? WHERE id=?').run(p.rp,p.skill,p.used,p.id)
       db.prepare('INSERT OR REPLACE INTO latest VALUES (?,?,?)').run(p.id,room.id,i)
       record(db,p.id,p.rp,!!p.registered,views[i],now)
+    }
+    if(inserted.changes&&room.sharedNetwork&&room.started&&['forfeit','surrender','inactive'].includes(room.result.reason)&&room.result.winner>=0){
+      db.prepare('INSERT INTO network_reviews VALUES (?,?,?,?)').run(room.id,now,room.players[1-room.result.winner].id,room.result.reason)
     }
     if(inserted.changes&&room.devices){
       db.prepare('INSERT INTO puzzles VALUES (?,?)').run(room.id,JSON.stringify(room.puzzles))

@@ -35,6 +35,7 @@ try{
   const page=async(mobile=false)=>{
     const p=await browser.newPage(mobile?{viewport:{width:375,height:812},isMobile:true,hasTouch:true}:{viewport:{width:1440,height:900}})
     p.on('pageerror',e=>issues.push(e.message))
+    p.on('console',e=>{if(e.type()==='error'&&/content security policy/i.test(e.text()))issues.push(e.text())})
     p.setDefaultTimeout(6500)
     return p
   }
@@ -133,6 +134,7 @@ try{
     await p.click('#play')
   }
   await a.waitForSelector('text=Meet your rival')
+  await a.waitForSelector('main small:has-text("Unrated · Shared network")')
   await snap(a,'live-intro')
   await a.waitForSelector('.lit',{timeout:12000})
   const targets=await a.locator('.lit').evaluateAll(ns=>ns.map(n=>n.dataset.cell))
@@ -147,6 +149,10 @@ try{
   await snap(b,'live-exit')
   await b.click('#confirm')
   await a.waitForSelector('#lobby')
+  for(const page of [a,b])assert.match(await page.textContent('#profile'),/100 RP/)
+  await admin.click('#reload')
+  await admin.waitForSelector('#cases article:has-text("Shared network")')
+  await snap(admin,'admin-network-review')
   await snap(a,'live-result')
   await snap(b,'live-loss')
   await a.click('text=Score details')
